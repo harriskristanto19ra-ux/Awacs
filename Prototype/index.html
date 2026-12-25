@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Light: AWACS commander prototype</title>
+<style>
+  :root {
+    --ink: #0b171d; --panel: #0e1d24; --panel2: #152a32; --line: #2b434b; --text: #f4ead6; --dim: #a9b5b0;
+    --gold: #ecb651; --ember: #ff8347; --red: #f0565f; --good: #8fd3a4; --fair: #ecb651; --poor: #f0565f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f2129; color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas.aim { cursor: crosshair; } canvas.drag { cursor: grabbing; }
+  h1, h2, .num, .tag, button, .nm { font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
+  button { font-size: 14px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 7px 11px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #1f3a44; border-color: #4b6972; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  button.on { background: var(--gold); border-color: var(--gold); color: #1c1405; font-weight: 600; }
+  button.hot { background: var(--ember); border-color: var(--ember); color: #1f0d03; font-weight: 600; }
+  button.hot:hover { background: #ff9a68; }
+  kbd { font: 11px Bahnschrift, "Segoe UI", sans-serif; opacity: .65; margin-left: 5px; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; }
+  .box { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+  .hide { display: none !important; }
+
+  #top { top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; align-items: center; padding: 6px 8px; }
+  #top button { padding: 5px 10px; min-width: 42px; } #clock { min-width: 50px; text-align: center; font-size: 16px; font-variant-numeric: tabular-nums; }
+  #slow { top: 56px; left: 50%; transform: translateX(-50%); position: fixed; font-size: 13px; color: var(--gold); text-shadow: 0 1px 3px #000; }
+
+  #left { position: fixed; left: 10px; top: 10px; width: 236px; display: flex; flex-direction: column; gap: 6px; }
+  #aw { position: static; padding: 7px 10px; cursor: pointer; } #aw b { font-size: 15px; }
+  .pips { display: inline-flex; gap: 3px; vertical-align: middle; } .pips i { width: 11px; height: 7px; background: var(--gold); border-radius: 1px; } .pips i.off { background: #33474e; }
+  #aw .pips i { width: 26px; background: var(--good); } #aw .pips i.off { background: #5a2a30; }
+  .card { position: static; padding: 6px 10px 7px; cursor: pointer; border-left: 3px solid var(--gold); }
+  .card:hover, #aw:hover { background: #14272f; } .card.sel, #aw.sel { border-color: var(--gold); background: #1c333c; }
+  .card .r { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .card .nm { font-size: 16px; font-weight: 600; }
+  .card .tr { font-size: 12px; color: var(--gold); } .card .note { font-size: 12px; color: var(--dim); min-height: 17px; line-height: 1.35; } .card .note.q { color: var(--text); font-style: italic; }
+  .card .act { font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .st { display: flex; gap: 10px; font-size: 11.5px; color: var(--dim); align-items: center; margin-top: 3px; }
+  .bar { display: inline-block; width: 46px; height: 7px; background: #33474e; border-radius: 1px; vertical-align: middle; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--dim); }
+  .card.warn { border-left-color: var(--ember); } .card.warn .act { color: var(--ember); } .card.gone { opacity: .55; border-left-color: #4a5a60; cursor: default; }
+
+  #mid { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 560px)); min-width: 390px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #mid .box { position: static; padding: 10px 14px; pointer-events: auto; }
+  #ask { border-color: var(--gold); border-width: 2px; } #ask h2 { margin: 0; font-size: 18px; color: var(--gold); } #ask p { margin: 3px 0 8px; } .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .good { color: var(--good); font-weight: 700; } .fair { color: var(--fair); font-weight: 700; } .poor { color: var(--poor); font-weight: 700; }
+  .chute { border-color: var(--ember) !important; border-width: 2px; } .chute h2 { margin: 0; font-size: 17px; color: var(--ember); display: flex; justify-content: space-between; } .chute p { margin: 2px 0 7px; }
+  .chute .life { height: 5px; background: #33474e; margin: 5px 0 6px; } .chute .life i { display: block; height: 100%; background: var(--ember); }
+  .chute.hunt { background: #33191a; border-color: var(--red) !important; } .chute.hunt h2 { color: #ff8c8c; }
+
+  #radio { right: 10px; bottom: 10px; width: 300px; padding: 8px 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; max-height: 270px; overflow: hidden; font-size: 13px; }
+  #radio div b { font-family: Bahnschrift, "Segoe UI", sans-serif; color: var(--gold); } #radio div.flint b { color: #9fc4d6; } #radio div.warn { color: #ffb0a6; } #radio div.warn b { color: var(--red); } #radio div.goodr b { color: var(--good); }
+  #radio div.old { opacity: .6; }
+
+  #orders { bottom: 10px; left: 50%; transform: translateX(-50%); padding: 8px 12px 9px; width: 540px; }
+  #orders .t { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; gap: 10px; } #orders .t b { font: 600 16px Bahnschrift, "Segoe UI", sans-serif; } #orders .t span { font-size: 12.5px; color: var(--dim); }
+  #orders .row { display: flex; gap: 5px; margin-top: 5px; } #orders .row button { flex: 1; padding: 7px 4px; }
+  #orders .lab { font-size: 12.5px; color: var(--dim); margin-top: 6px; min-height: 18px; }
+
+  #tr { right: 10px; top: 10px; display: flex; gap: 5px; padding: 6px 8px; } #tr button { padding: 5px 10px; }
+  #right { position: fixed; right: 10px; top: 60px; width: 300px; display: flex; flex-direction: column; gap: 8px; } #right .box { position: static; }
+  .chute { padding: 10px 12px; } .chute .btns { flex-direction: column; } .chute .btns button { text-align: left; display: flex; justify-content: space-between; }
+  #first { padding: 9px 12px; } #first h2 { margin: 0 0 4px; font-size: 15px; } #first div { margin: 4px 0; padding-left: 20px; position: relative; } #first div::before { content: ""; position: absolute; left: 0; top: 4px; width: 11px; height: 11px; border: 1px solid var(--dim); border-radius: 2px; } #first div.ok { color: var(--dim); } #first div.ok::before { background: var(--good); border-color: var(--good); }
+
+  #tip { position: fixed; pointer-events: none; background: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+  .over { position: fixed; inset: 0; background: rgba(7, 16, 21, .78); display: flex; align-items: center; justify-content: center; padding: 14px; overflow: auto; z-index: 5; }
+  .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 24px 30px; width: 640px; max-width: 100%; max-height: 100%; overflow: auto; }
+  .sheet h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.1; } .sheet p { margin: 6px 0; max-width: 62ch; } .sheet .k { display: grid; grid-template-columns: 170px 1fr; gap: 6px 14px; margin: 14px 0; } .sheet .k b { color: var(--gold); font-weight: 600; }
+  .sheet label { display: flex; gap: 8px; align-items: center; margin: 14px 0; cursor: pointer; } .sheet input { width: 17px; height: 17px; accent-color: var(--gold); } .go { font-size: 17px; padding: 10px 22px; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; } td { padding: 7px 8px 7px 0; border-top: 1px solid var(--line); vertical-align: top; } td:last-child { text-align: right; color: var(--dim); white-space: nowrap; }
+  @media (max-height: 690px) { .card .note:not(.q) { display: none; } .card { padding: 4px 10px 5px; } #radio { max-height: 190px; } }
+  @media (max-width: 1150px) { #radio { width: 230px; } #left { width: 200px; } #orders { width: 440px; } #orders kbd { display: none; } #right { width: 230px; } }
+  .card.lk { border-left-color: var(--red); }
+  #right.two .chute { padding: 6px 10px; } #right.two .chute p { font-size: 12px; margin: 0 0 4px; } #right.two .chute .btns { flex-direction: row; } #right.two .chute .btns button { flex: 1; flex-direction: column; padding: 3px 7px; font-size: 12px; } #right.two .chute [data-look] { display: none; }
+  .card .st { gap: 8px; white-space: nowrap; font-size: 11px; } .card .st .pips { gap: 2px; } .card .st .pips i { width: 7px; } .card .st .pips.fl i:not(.off) { background: #fff0c4; } .card .st .bar { width: 28px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="left"><div id="aw" class="box" data-sel="awacs"></div><div id="cards" style="display:contents"></div></div>
+
+<div id="top" class="box">
+  <span id="clock" class="num">0:00</span>
+  <button data-speed="0" title="Space bar">Pause</button><button data-speed="0.5">0.5x</button><button data-speed="1">1x</button><button data-speed="2">2x</button><button data-speed="4">4x</button>
+</div>
+<div id="slow" class="hide"></div>
+
+<div id="mid"><div id="ask" class="box hide"></div></div>
+
+<div id="tr" class="box"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">&minus;</button><button id="snd">Sound on</button><button id="help">Help</button></div>
+<div id="right"><div id="chutes" style="display:contents"></div><div id="first" class="box hide"><h2>Your first orders</h2><div id="f1">Right-click the map to send Last Light there</div><div id="f2">Pick a stance at the bottom</div><div id="f3">Drag a box around some jets, or press Split</div></div></div>
+
+<div id="radio" class="box" aria-live="polite"></div>
+<div id="orders" class="box"></div>
+<div id="tip" class="hide"></div>
+<div id="over" class="over"></div>
+
+<script id="sim">
+/* ============================================================
+   PART 1: THE BATTLE RULES (no drawing in here)
+   Distances are kilometres, time is seconds, speed is km per second.
+   The numbers most worth changing are in TUNE.
+   ============================================================ */
+var SIM = (function () {
+  'use strict';
+
+  var TUNE = {
+    map: { x0: -52, x1: 62, y0: -46, y1: 46 },
+    awacsHull: 3,            // the AWACS is lost on this many missile hits
+    awacsRadar: 42,          // sees normal contacts this far
+    awacsRadarLow: 29,       // sees low-flying contacts only this far
+    awacsSpeed: 0.17,
+    missiles: 4,             // per friendly jet
+    enemyMissiles: 4,
+    enemySkill: [7, 7, 7, 7],
+    enemyEager: 0.10,        // lower means the first enemy pair shoots from further away
+    dragTime: 24,            // seconds the first pair pulls away east to lure you
+    enemyRadar: 13,          // how far an enemy radar finds our jets in front. The same whatever our pilots do
+    seenBehind: 0.6,         // the part of that distance to the sides and behind
+    lockRange: 15.5,           // missile lock range of our jets
+    lockAngle: 50,           // degrees to each side of the nose
+    lockTime: 1,             // seconds the target must stay in range and in front
+    askEarly: 4,             // pilots ask for the surprise shot this many km before they can lock
+    chuteTime: 95,           // seconds under the parachute
+    chuteHits: 4.6,            // seconds of enemy gunfire a parachute survives
+    defendRange: 12.5,       // on Defend, jets guarding the AWACS react when an enemy is this close to it
+    strikeRange: 17,         // distance at which enemies fire at the AWACS
+    alloutLate: 1.0,         // on All-out, pilots press the attack and dodge this many seconds later
+    coverReach: 14,          // a jet ordered to cover pulls the hunter away from this far
+    huntAgain: 5,            // seconds until another enemy tries again
+    huntRange: 40,           // how far away an enemy may be when it decides to hunt a parachute
+    strikerHunt: 16,         // the same for the pair that is going for the AWACS
+    watch: 9,                // guards turn to face an enemy that is this much outside missile range
+    watchDefend: 2,
+    flares: 2,               // flare bursts per friendly jet
+    enemyFlares: 2,
+    flareLife: 2.2,          // seconds a burst burns
+    flareHeat: 0.8,          // how hot a fresh burst is. A jet is 0.55 from the side, up to 1.15 from behind
+    flareAt: 2.3,            // seconds before impact at which a good pilot drops them
+    gunRange: 1.4,
+    gunHit: 0.09,            // how close a bullet must pass
+    gunHurt: 0.3,            // damage of one bullet, a jet has 2
+    refire: 2.2,             // seconds before one of our jets can shoot again
+    awacsRefire: 3.5,         // seconds between two enemy shots at the AWACS
+    fuelBurn: 0.17,
+    breakBest: 3.2,          // seconds before impact at which turning hard works best
+    breakLate: 0.3,          // how much later than that a less skilled pilot turns
+    surprise: 0.16,          // a pilot who did not see the shot coming notices it this much closer
+    missileTurn: 0.10,        // how hard a missile can turn at full speed
+    missileLag: 0.4,        // how slowly its aim reacts, in seconds
+    missileHit: 0.1         // how close it must pass to hit a jet
+  };
+
+  var PI = Math.PI, TAU = PI * 2, D = PI / 180;
+  function wrap(a) { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function bear(a, b) { return Math.atan2(b.y - a.y, b.x - a.x); }
+  function off(a, b) { return Math.abs(wrap(bear(a, b) - a.h)); }
+
+  var PILOTS = [
+    { id: 'latch', call: 'Latch', name: 'Ines Corvo', trait: 'calm', skill: 8, lead: true },
+    { id: 'matchbox', call: 'Matchbox', name: 'Teo Brandt', trait: 'reckless', skill: 7 },
+    { id: 'juniper', call: 'Juniper', name: 'Mara Vell', trait: 'loyal', skill: 6 },
+    { id: 'teacup', call: 'Teacup', name: 'Pim Adler', trait: 'nervous', skill: 4 }
+  ];
+  var TRAITS = {
+    calm: { label: 'Calm', note: 'Dodges well. Keeps out of close fights.' },
+    reckless: { label: 'Reckless', note: 'Chases too far. May delay your order.' },
+    loyal: { label: 'Loyal', note: 'Will not leave a friend, even when told to.' },
+    nervous: { label: 'Nervous', note: 'Spots missiles early. Panics when alone.' }
+  };
+
+  /* What each pilot says. {x} is filled in. */
+  var LINES = {
+    move: {
+      calm: ['On our way.', 'Understood, Ember. Moving.'], reckless: ['Finally. Moving!', 'Going, going.'],
+      loyal: ['Copy. Staying together.', 'Moving, Ember.'], nervous: ['O-okay. Moving.', 'Copy. It is clear over there, right?']
+    },
+    attack: {
+      calm: ['{x}. I see it. No rush.', 'Setting up on {x}.'], reckless: ['{x} is mine!', 'Oh, I like this order.'],
+      loyal: ['Going for {x}. Watch each other.', 'On {x}, Ember.'], nervous: ['{x}? Me? Okay. Okay.', 'Going for {x}. Someone stay close.']
+    },
+    hold: {
+      calm: ['Holding here.'], reckless: ['Holding. If I must.'], loyal: ['Holding. We are all here.'], nervous: ['Holding. Happily.']
+    },
+    ret: {
+      calm: ['Coming back to you.'], reckless: ['Already? Fine, coming back.'], loyal: ['Coming back. Nobody gets left out here.'], nervous: ['Yes. Coming back. Thank you.']
+    },
+    cover: {
+      calm: ['Going to {x}. We will be there.'], reckless: ['Nobody touches {x}!'], loyal: ['Hold on, {x}. I am coming.'], nervous: ['I will... I will cover {x}. Going.']
+    },
+    fire: {
+      calm: ['Missile away.', 'Good shot. Missile away.'], reckless: ['Missile away! Eat that!', 'Shooting!'],
+      loyal: ['Missile away.', 'Firing. Keep clear.'], nervous: ['Firing! I fired!', 'Missile away, I think!']
+    },
+    dodge: {
+      calm: ['Missile on me. Turning.', 'I see it. Turning away.', 'Another one for me.'], reckless: ['Ha, they are shooting at me!', 'Come on then!', 'Missile. I have seen worse.'],
+      loyal: ['Missile on me, do not wait for me!', 'They are shooting at me. Better me than you.', 'Turning away. Keep going!'], nervous: ['Missile! Missile on me!', 'It is coming at me!', 'Oh no. Oh no. Turning!']
+    },
+    dodged: {
+      calm: ['It missed. Coming back in.', 'Clear.', 'That one was close.'], reckless: ['Missed me! Is that all?', 'Too slow!', 'Ha! Still here!'],
+      loyal: ['I am clear. Is everyone else?', 'It missed. Where is everybody?', 'Clear. Coming back to you.'], nervous: ['It missed. It missed! I am alive!', 'I am okay. I think I am okay.', 'Did you see that? Did you see how close?']
+    },
+    kill: {
+      calm: ['{x} is down.'], reckless: ['Got {x}! Did you see that?!'], loyal: ['{x} is down. Everyone all right?'], nervous: ['I got {x}? I got {x}!']
+    },
+    empty: {
+      calm: ['No missiles left. Only the gun.'], reckless: ['Out of missiles. I still have a gun!'], loyal: ['I am out of missiles. I can still cover someone.'], nervous: ['No missiles! I have nothing left!']
+    },
+    eject: {
+      calm: ['I am hit. Getting out.'], reckless: ['No no no... ejecting!'], loyal: ['I am hit! Go on without me!'], nervous: ['I am hit! Ejecting! Ember, help!']
+    },
+    chuteShot: {
+      calm: ['Ember. They are shooting at my parachute.'], reckless: ['They are shooting at me! I am in a parachute!'], loyal: ['They are shooting at me. Do not risk anyone...'], nervous: ['They are shooting at me! Please, somebody!']
+    },
+    chuteSafe: {
+      calm: ['I am in the water. I can see the rescue boat.'], reckless: ['Wet, cold, alive! Get me another jet!'], loyal: ['I am down safe. Thank you, all of you.'], nervous: ['I am down. I am down! Thank you. Thank you.']
+    },
+    lowfuel: {
+      calm: ['Fuel is getting low.'], reckless: ['Fuel is low. I can stretch it.'], loyal: ['Low on fuel, but I will stay as long as I can.'], nervous: ['Ember, my fuel is really low.']
+    },
+    home: {
+      calm: ['Out of fuel time. Going home.'], reckless: ['I have to go home. Save some for me.'], loyal: ['I have to leave. I am sorry. Look after each other.'], nervous: ['No fuel. Going home. Good luck.']
+    }
+  };
+
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeJet(o) {
+    var j = {
+      id: '', side: 'F', call: '', name: '', trait: '', skill: 5, x: 0, y: 0, h: 0, v: 0.34, turn: 0,
+      fuel: 100, msl: TUNE.missiles, gun: 7, hp: 2, flares: TUNE.flares, flareT: -99, burstT: -99, state: 'fly', stance: 'defend', part: 0, slot: 0,
+      order: { type: 'return' }, act: 'Guarding the AWACS', tgt: null, wantH: 0, wantV: 0.34, hard: false,
+      fireAt: 0, crankT: 0, locks: {}, seenT: -99, visT: -99, last: null, kills: 0, think: 0, evade: null, delay: null,
+      disobeyT: -99, panicT: -99, panicEnd: -99, trail: [], trailT: 0, orderT: -99, fate: '', smoke: 0
+    };
+    for (var k in o) j[k] = o[k];
+    return j;
+  }
+
+  function create(opts) {
+    opts = opts || {};
+    var seed = opts.seed == null ? (Math.random() * 1e9) | 0 : opts.seed;
+    var R = rng(seed);
+    var side = R() < 0.5 ? 1 : -1;
+    var g = {
+      seed: seed, R: R, t: 0, jets: [], missiles: [], chutes: [], booms: [], smoke: [], bullets: [], flares: [], radio: [], events: [],
+      said: {}, prompt: null, promptN: 0, parts: {}, over: null, chuteHunt: opts.chuteHunt !== false, flankSide: side,
+      firstDown: false, orders: 0, eLost: 0, eGone: 0, nid: 1, flags: {},
+      stats: { shotsF: 0, shotsE: 0, prompts: 0, chutes: 0, chutesHunted: 0, chutesKilled: 0, chutesSafe: 0 }
+    };
+    g.awacs = { id: 'awacs', isAwacs: true, side: 'F', call: 'the AWACS', x: -12, y: 0, h: 0, v: 0.15, turn: 0, hull: TUNE.awacsHull, state: 'fly', order: { type: 'hold', x: -12, y: 0 }, hitT: -99, trail: [], trailT: 0 };
+    PILOTS.forEach(function (p, i) {
+      g.jets.push(makeJet({
+        id: p.id, side: 'F', call: p.call, name: p.name, trait: p.trait, skill: p.skill, lead: !!p.lead,
+        x: -5 + (i % 2) * 2, y: (i - 1.5) * 2.6, h: 0, slot: i, think: i * 0.05
+      }));
+    });
+    var by = (R() - 0.5) * 16;
+    var late = R() * 9, pr = R(), plan = opts.plan || (pr < 0.45 ? 'lure' : pr < 0.75 ? 'pincer' : 'behind'); g.plan = plan;
+    for (var i = 0; i < 4; i++) {
+      var strike = i >= 2;
+      g.jets.push(makeJet({
+        id: 'b' + (i + 1), side: 'E', call: 'Bandit ' + (i + 1), skill: TUNE.enemySkill[i], msl: TUNE.enemyMissiles, flares: TUNE.enemyFlares,
+        role: strike ? 'strike' : 'bait', low: strike || plan === 'pincer', slot: i % 2,
+        x: strike ? (plan === 'behind' ? 12 : 37) + late + (i % 2) * 2 : (plan === 'pincer' ? 34 : 39) + (i % 2) * 1.6,
+        y: strike ? side * ((plan === 'behind' ? 43 : 39) + (i % 2) * 1.8) : plan === 'pincer' ? -side * (37 + (i % 2) * 1.8) : by + (i % 2) * 3,
+        h: PI, stance: 'engage', wp: strike ? (plan === 'behind' ? { x: -27, y: side * 36 } : { x: 2 + R() * 7, y: side * (33 + R() * 3) }) : plan === 'pincer' ? { x: 8, y: -side * 31 } : null, drags: 0, dragEnd: -9, think: i * 0.06, order: null, act: ''
+      }));
+    }
+    say(g, 'Flint', 'Ember, this is Flint. Last Light is with us and waiting for your orders.', 'flint');
+    return g;
+  }
+
+  /* ---------- radio and events ---------- */
+  function say(g, who, text, kind) { g.radio.push({ t: g.t, who: who, text: text, kind: kind || 'pilot' }); if (g.radio.length > 60) g.radio.shift(); g.radioN = (g.radioN || 0) + 1; }
+  function once(g, key, who, text, kind) { if (g.said[key]) return; g.said[key] = 1; say(g, who, text, kind); }
+  function speak(g, j, key, x, gap) {
+    if (j.side !== 'F') return;
+    var k = j.id + key; if (g.said[k] != null && g.t - g.said[k] < (gap == null ? 9 : gap)) return;
+    g.said[k] = g.t;
+    var L = LINES[key][j.trait], n = (g.R() * L.length) | 0; if (L.length > 1 && L[n] === g.said[k + '!']) n = (n + 1) % L.length; g.said[k + '!'] = L[n]; say(g, j.call, L[n].replace(/\{x\}/g, x || ''), 'pilot');
+  }
+  function ev(g, type, o) { o = o || {}; o.type = type; o.t = g.t; g.events.push(o); }
+
+  function flying(g, side) { return g.jets.filter(function (j) { return j.side === side && j.state === 'fly'; }); }
+  function find(g, id) { if (id === 'awacs') return g.awacs; for (var i = 0; i < g.jets.length; i++) if (g.jets[i].id === id) return g.jets[i]; return null; }
+  function chuteOf(g, id) { for (var i = 0; i < g.chutes.length; i++) if (g.chutes[i].id === id && g.chutes[i].state === 'air') return g.chutes[i]; return null; }
+  function visible(g, e) { return g.t - e.visT < 0.6; }
+  function seen(g, j) { return g.t - j.seenT < 9; }
+  function partOf(g, n) { return flying(g, 'F').filter(function (j) { return j.part === n; }); }
+  function partSeen(g, n) { return partOf(g, n).some(function (j) { return seen(g, j); }); }
+  function asked(g, n) { return partOf(g, n).some(function (j) { return j.asked; }); }
+  function mayShoot(g, j) { return partSeen(g, j.part) || j.stance === 'engage' || j.stance === 'allout' || (asked(g, j.part) && !(g.prompt && g.prompt.part === j.part) && !j.holdShot && !j.ambush); }
+  function pdata(g, n) { return g.parts[n] || (g.parts[n] = { holdUntil: -9 }); }
+
+  /* ---------- shot quality: roughly the chance of a hit, from distance, angle and whether the target knows.
+     It only informs people and pilots. The missile itself decides by really flying there. ---------- */
+  function quality(g, s, t, within) { // within: how good it will be once this close
+    var d = Math.min(dist(s, t), within || 999), o = off(s, t);
+    if (t.isAwacs) return d < TUNE.strikeRange ? 0.9 : 0.2;
+    var aspect = Math.cos(wrap(t.h - bear(t, s)));          // 1 = flying at us, -1 = flying away
+    var free = s.side === 'F' && !partSeen(g, s.part);
+    var half = free ? 9.5 + aspect * (aspect > 0 ? 5.5 : 1.5) : 8 + aspect * 1.6; // distance at which half of the shots hit
+    var q = 1 / (1 + Math.exp((d - half) / 2.2));
+    if (d < 1.5) q -= (1.5 - d) * 0.4;
+    q -= Math.max(0, o - 30 * D) * 0.5;
+    if (t.evade) q *= 0.65;
+    return clamp(q, 0, 1);
+  }
+  function qLabel(q) { return q >= 0.66 ? 'good' : q >= 0.36 ? 'fair' : 'poor'; }
+
+  /* ---------- missile lock: in range, in front, and kept there for a moment ---------- */
+  function lockReach(s, t) { return s.side === 'F' ? TUNE.lockRange * (0.85 + 0.15 * Math.cos(wrap(t.h - bear(t, s)))) : // full range at a jet flying at us, 70% at one flying away: the missile must be able to get there
+       t.isAwacs ? TUNE.strikeRange : TUNE.enemyRadar; }
+  function locked(g, s, t) { return s.locks[t.id] != null && g.t - s.locks[t.id] >= TUNE.lockTime; }
+  function updateLocks(g) {
+    var F = flying(g, 'F'), E = flying(g, 'E');
+    function one(s, list) {
+      var n = {}; if (s.msl > 0 && !s.gone) list.forEach(function (t) {
+        if (t.state !== 'fly' || !(t.isAwacs || (s.side === 'F' ? visible(g, t) : seen(g, t)))) return; var d = dist(s, t);
+        if (d < lockReach(s, t) && d > 0.7 && off(s, t) < TUNE.lockAngle * D) { n[t.id] = s.locks[t.id] == null ? g.t : s.locks[t.id]; }
+      }); s.locks = n;
+    }
+    F.forEach(function (f) { one(f, E); }); E.forEach(function (e) { one(e, F.concat([g.awacs])); });
+    F.forEach(function (f) { var by = E.some(function (e) { return locked(g, e, f); }); if (by && !f.lockedBy) ev(g, 'locked', { id: f.id }); f.lockedBy = by; });
+  }
+
+  /* ---------- weapons ---------- */
+  function fire(g, s, t) {
+    if (s.msl <= 0) return;
+    var unaware = s.side === 'F' ? !partSeen(g, s.part) : !visible(g, s);
+    s.msl--; s.fireAt = g.t + (t.isAwacs ? TUNE.awacsRefire + g.R() * 1.5 : s.side === 'F' ? TUNE.refire : 5.5 + g.R() * 1.5);
+    s.crankT = g.t + (s.trait === 'reckless' ? 0 : s.trait === 'calm' ? 5 : 3.5);
+    var notice = 0;
+    if (!t.isAwacs) {
+      notice = 6.5 + t.skill * 0.65 + g.R() * 2 + (t.trait === 'nervous' ? 5 : 0);
+      if (unaware) notice *= TUNE.surprise;
+    }
+    g.missiles.push({ id: g.nid++, side: s.side, from: s.id, to: t.id, x: s.x, y: s.y, h: s.h, v: s.v + 0.2, age: 0, notice: notice, noticed: !!t.isAwacs, noticedT: 0, q: quality(g, s, t), un: unaware, d0: dist(s, t), asp: Math.cos(wrap(t.h - bear(t, s))), busy: !!t.evade, prevB: null, dead: false, trail: [], trailT: 0, min: 99 });
+    if (s.side === 'F') {
+      g.stats.shotsF++; speak(g, s, 'fire', '', 7);
+      flying(g, 'E').forEach(function (e) { if (dist(e, s) < 26 && off(e, s) < 100 * D) s.seenT = g.t + 5; });
+      if (s.msl === 0) speak(g, s, 'empty', '', 999);
+    } else {
+      g.stats.shotsE++; s.visT = Math.max(s.visT, g.t + 5); s.last = { x: s.x, y: s.y, h: s.h, t: g.t };
+      if (t.isAwacs) { g.awacsShotT = g.t; ev(g, 'awacsLaunch', { x: s.x, y: s.y }); if (g.t - (g.said.aw || -99) > 14) { g.said.aw = g.t; say(g, 'Flint', 'Missile coming at us! Ember, stop that jet!', 'warn'); } }
+    }
+    ev(g, 'launch', { side: s.side, at: t.id });
+  }
+
+  function hitJet(g, t, byId, how) {
+    if (t.state !== 'fly') return;
+    var by = find(g, byId);
+    t.state = 'down'; g.booms.push({ x: t.x, y: t.y, t: g.t, big: true }); ev(g, 'down', { id: t.id, side: t.side, x: t.x, y: t.y });
+    if (by && by.side !== t.side) { by.kills = (by.kills || 0) + 1; if (by.side === 'F') speak(g, by, 'kill', t.call, 0); }
+    if (t.side === 'E') {
+      g.eLost++;
+      g.chutes.push({ id: t.id, side: 'E', call: t.call, x: t.x, y: t.y, t0: g.t, left: 40, hp: 9, state: 'air' });
+      if (g.eLost === 2) flying(g, 'E').forEach(function (e) { if (e.role === 'bait' && g.R() < 0.6) retreat(g, e, 'losses'); });
+      if (g.eLost >= 3) flying(g, 'E').forEach(function (e) { retreat(g, e, 'losses'); });
+      return;
+    }
+    var out = !g.firstDown || g.R() < 0.82; g.firstDown = true;
+    if (out) {
+      speak(g, t, 'eject', '', 0); t.state = 'chute'; g.stats.chutes++;
+      g.chutes.push({ id: t.id, side: 'F', call: t.call, x: t.x, y: t.y, t0: g.t, left: TUNE.chuteTime, hp: TUNE.chuteHits, state: 'air', hunter: null, nextHunt: g.t + 4, hitT: -99 });
+      say(g, 'Flint', t.call + ' is out! I see a parachute.', 'warn');
+      ev(g, 'eject', { id: t.id, x: t.x, y: t.y });
+    } else {
+      t.fate = 'killed'; say(g, 'Flint', 'I see no parachute. ' + t.call + ' is gone.', 'warn'); ev(g, 'dead', { id: t.id });
+    }
+    releaseOrders(g, t.id);
+    fixParts(g);
+  }
+  function hitAwacs(g, m) {
+    var a = g.awacs; a.hull--; a.hitT = g.t; g.booms.push({ x: a.x, y: a.y, t: g.t, big: a.hull <= 0 }); ev(g, 'awacsHit', { hull: a.hull });
+    if (a.hull <= 0) { a.state = 'down'; finish(g, 'loss'); return; }
+    say(g, 'Flint', a.hull === 1 ? 'We are hit again! One more and we are finished!' : a.hull === 2 ? 'We are hit! We cannot take much more, Ember!' : 'We are hit! Still flying.', 'warn');
+  }
+  function releaseOrders(g, id) { /* nobody guards or chases something that no longer exists */ }
+
+  /* A missile flies to the hottest thing in front of it. A jet is hot from behind and cooler from the side or the front, so flares work best after a hard turn. */
+  function seeker(g, m, t) {
+    var b = bear(m, t), heat = 0.55 + 0.6 * Math.max(0, Math.cos(wrap(t.h - b))), best = null;
+    g.flares.forEach(function (f) { if (f.by !== t.id) return; var k = TUNE.flareHeat * (1 - (g.t - f.t) / TUNE.flareLife); if (m.lure === f) k += 0.25; if (k > heat && dist(m, f) < 4.5 && off(m, f) < 40 * D) { heat = k; best = f; } });
+    return best;
+  }
+  function stepFlares(g, dt) { g.flares.forEach(function (f) { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 1 - dt; f.vy *= 1 - dt; }); g.flares = g.flares.filter(function (f) { return g.t - f.t < TUNE.flareLife; }); }
+
+  function stepMissiles(g, dt) {
+    g.missiles.forEach(function (m) {
+      if (m.dead) return;
+      var t = find(g, m.to); m.age += dt;
+      if (m.age < 2.6) m.v = Math.min(1.15, m.v + 0.36 * dt);
+      else if (m.age > 4.5) m.v -= m.v * m.v * 0.05 * dt;
+      var alive = t && t.state === 'fly';
+      if (alive) {
+        var lure = t.isAwacs ? null : seeker(g, m, t), d = dist(m, t);
+        if (lure !== (m.lure || null)) { m.lure = lure; m.prevB = null; m.los = null; if (lure) m.fooled = true; }
+        if (m.fooled && !lure && off(m, t) > 35 * D) { m.dead = true; miss(g, m, t); return; } // the flares are out and the jet is no longer in front
+        if (lure && dist(m, lure) < 0.25) { m.dead = true; miss(g, m, t); return; }
+        var b = bear(m, lure || t);
+        if (m.prevB != null) {
+          var rate = wrap(b - m.prevB) / dt; m.los = m.los == null ? rate : m.los + (rate - m.los) * Math.min(1, dt / TUNE.missileLag);
+          var amax = TUNE.missileTurn * Math.pow(m.v / 1.15, 2), a = clamp(3.6 * m.v * m.los, -amax, amax);
+          if (m.age < 1.6) { var tl = d / 0.95, e0 = wrap(Math.atan2(t.y + Math.sin(t.h) * t.v * tl - m.y, t.x + Math.cos(t.h) * t.v * tl - m.x) - m.h); a = clamp(e0 * 2 * m.v, -0.5, 0.5); }
+          m.h = wrap(m.h + a / m.v * dt); m.v -= Math.abs(a) * 0.12 * dt;
+        }
+        m.prevB = b; m.d = d;
+        if (!m.noticed && d < m.notice) {
+          m.noticed = true; m.noticedT = g.t;
+          if (t.side === 'E') { var s = find(g, m.from); if (s) s.seenT = Math.max(s.seenT, g.t + 1); }
+          if (t.side === 'F') { t.seenT = g.t; speak(g, t, 'dodge', '', 12); ev(g, 'incoming', { id: t.id }); }
+        }
+        var R0 = t.isAwacs ? 0.3 : TUNE.missileHit;
+        // closest approach within this step
+        var vx = Math.cos(m.h) * m.v - Math.cos(t.h) * t.v, vy = Math.sin(m.h) * m.v - Math.sin(t.h) * t.v;
+        var rx = t.x - m.x, ry = t.y - m.y, vv = vx * vx + vy * vy, tc = clamp((rx * vx + ry * vy) / (vv || 1), 0, dt);
+        var cd = Math.hypot(rx - vx * tc, ry - vy * tc);
+        if (cd < R0) { m.dead = true; ev(g, 'hit', { side: m.side, at: t.id, q: m.q, un: m.un, m: m }); if (t.isAwacs) hitAwacs(g, m); else hitJet(g, t, m.from, 'missile'); return; }
+        if (d < m.min) m.min = d; else if (m.min < 2.2 && d > m.min + 0.35) { m.dead = true; miss(g, m, t); return; }
+      }
+      m.x += Math.cos(m.h) * m.v * dt; m.y += Math.sin(m.h) * m.v * dt;
+      m.trailT -= dt; if (m.trailT <= 0) { m.trailT = 0.18; m.trail.push(m.x, m.y); if (m.trail.length > 110) m.trail.splice(0, 2); }
+      if (m.v < 0.44 && m.age > 5 || (!alive && m.age > 1 && g.R() < dt)) { m.dead = true; if (alive) miss(g, m, t); }
+    });
+    g.missiles.forEach(function (m) { if (m.dead && m.trail.length > 3) g.smoke.push({ p: m.trail.concat([m.x, m.y]), t: g.t, side: m.side }); });
+    g.missiles = g.missiles.filter(function (m) { return !m.dead; }); g.smoke = g.smoke.filter(function (x) { return g.t - x.t < 5; });
+  }
+  function miss(g, m, t) {
+    g.booms.push({ x: m.x, y: m.y, t: g.t, big: false }); ev(g, 'miss', { fooled: !!m.fooled, side: m.side, at: t.id, x: m.x, y: m.y, q: m.q, un: m.un, m: m });
+    if (t.side === 'F' && !t.isAwacs && m.noticed) speak(g, t, 'dodged', '', 14);
+  }
+
+  /* ---------- flying ---------- */
+  function fly(g, j, dt) {
+    if (g.t - j.orderT < 9 && Math.abs(wrap(j.wantH - j.h)) > 0.6) j.hard = true; // turn quickly onto a new order
+    if (!j.evade) { // keep some distance from friends
+      var px = 0, py = 0; g.jets.forEach(function (f) { if (f === j || f.side !== j.side || f.state !== 'fly') return; var d = dist(f, j); if (d < 2.4 && d > 0.01) { var k = (2.4 - d) / 2.4 / d; px += (j.x - f.x) * k; py += (j.y - f.y) * k; } });
+      if (px || py) j.wantH = Math.atan2(Math.sin(j.wantH) + py * 0.75, Math.cos(j.wantH) + px * 0.75);
+    }
+    var hard = j.hard, am = hard ? 0.098 + j.skill * 0.0035 : 0.06;
+    if (j.trait === 'reckless' && hard) am *= 1.06;
+    if (j.v < 0.26) am *= Math.pow(j.v / 0.26, 1.5);
+    var rate = am / j.v, want = clamp(wrap(j.wantH - j.h) * 1.8, -rate, rate);
+    j.turn += clamp(want - j.turn, -0.75 * dt, 0.75 * dt);
+    j.h = wrap(j.h + j.turn * dt);
+    var a = Math.abs(j.turn) * j.v;
+    j.v += (clamp((j.wantV - j.v) * 0.6, -0.03, 0.02) - a * a * 1.3) * dt; j.v = clamp(j.v, 0.17, 0.47);
+    j.x += Math.cos(j.h) * j.v * dt; j.y += Math.sin(j.h) * j.v * dt;
+    j.fuel = Math.max(0, j.fuel - dt * TUNE.fuelBurn * (j.wantV > 0.4 || hard ? 1.75 : 1));
+    j.trailT -= dt; if (j.trailT <= 0) { j.trailT = 0.5; j.trail.push(j.x, j.y); if (j.trail.length > 36) j.trail.splice(0, 2); }
+  }
+  function goTo(j, p, v) { j.wantH = bear(j, p); j.wantV = v || 0.36; j.hard = false; }
+  function orbit(j, p, r, v) {
+    var d = dist(j, p), b = bear(p, j);
+    if (d > r * 2.2) { goTo(j, p, v || 0.4); return; }
+    var dir = j.orbDir || (j.orbDir = wrap(j.h - b) > 0 ? 1 : -1);
+    j.wantH = wrap(b + dir * (PI / 2 + clamp((d - r) / r, -0.9, 0.9))); j.wantV = v || 0.32; j.hard = false;
+  }
+  function chase(g, j, t, v) {
+    var d = dist(j, t), lead = d < 1.8 ? d / 1.5 : Math.min(d / 0.9, 9);
+    var p = { x: t.x + Math.cos(t.h) * t.v * lead, y: t.y + Math.sin(t.h) * t.v * lead };
+    j.wantH = bear(j, p); j.hard = d < 7; j.wantV = d < 1 ? Math.min(0.4, t.v + 0.02) : (v || 0.44);
+    if (g.t < j.crankT && d > 5) { var b = bear(j, t), s = wrap(j.h - b) >= 0 ? 1 : -1; j.wantH = b + s * 38 * D; j.wantV = 0.36; }
+  }
+
+  /* Dodge: turn side-on so the missile must keep curving, then reverse hard at the last moment.
+     Skill decides how early the pilot notices, how hard they turn and how well they time it. */
+  function dodge(g, j) {
+    var worst = null, wt = 99;
+    g.missiles.forEach(function (m) {
+      if (m.to !== j.id || !m.noticed || m.d == null) return;
+      var tti = m.d / Math.max(0.2, m.v + j.v * Math.cos(wrap(j.h - bear(j, m))));
+      if (tti < wt) { wt = tti; worst = m; }
+    });
+    if (!worst) { j.evade = null; return false; }
+    var m = worst, b = bear(j, m);
+    if (!j.evade || j.evade.id !== m.id) {
+      j.evade = { id: m.id, s: wrap(j.h - b) >= 0 ? 1 : -1, brk: false, at: TUNE.breakBest - (10 - j.skill) * TUNE.breakLate * g.R() - (j.stance === 'allout' ? TUNE.alloutLate : 0) };
+    }
+    var e = j.evade;
+    if (e.fl == null) e.fl = TUNE.flareAt + (g.R() - 0.5) * (10 - j.skill) * 0.4; // a weaker pilot drops them too early or too late
+    if (j.flares > 0 && !m.un && wt < e.fl && !m.fooled && g.t - j.flareT > 1.7 && g.t - m.noticedT > 0.5) {
+      j.flares--; j.flareT = g.t; g.flares.push({ by: j.id, side: j.side, x: j.x, y: j.y, vx: Math.cos(j.h) * j.v * 0.35, vy: Math.sin(j.h) * j.v * 0.35, t: g.t }); ev(g, 'flare', { id: j.id, side: j.side });
+    }
+    if (wt < e.at) { if (!e.brk) { e.brk = true; e.s = -e.s; } j.wantH = wrap(b + e.s * 110 * D); j.hard = true; j.wantV = 0.42; }
+    else if (m.d > 10) { j.wantH = wrap(b + e.s * 150 * D); j.hard = false; j.wantV = 0.46; }
+    else { j.wantH = wrap(b + e.s * 98 * D); j.hard = wt < 5; j.wantV = 0.44; }
+    j.act = 'Dodging a missile';
+    if (j.hunt) { // a missile from a covering jet drives the hunter off for a while
+      var c = chuteOf(g, j.hunt), s0 = find(g, m.from);
+      if (c && s0 && s0.order && s0.order.type === 'cover') { j.hunt = null; c.hunter = null; c.nextHunt = g.t + 16; ev(g, 'driven', { id: c.id }); say(g, 'Flint', s0.call + ' chased ' + j.call + ' away from ' + c.call + '. Stay close to that parachute.', 'good'); }
+    }
+    return true;
+  }
+
+  /* Guns: no dice. Damage builds up only while the target is really in front and close. */
+  function bullet(g, j, a, dt, show) { // 12 a second, with a little spread
+    j.gunAcc = (j.gunAcc || 0) + dt * 12; while (j.gunAcc >= 1) { j.gunAcc--; var h = a + (g.R() + g.R() - 1) * 3.2 * D; g.bullets.push({ by: j.id, side: j.side, x: j.x, y: j.y, vx: Math.cos(h) * 1.5, vy: Math.sin(h) * 1.5, t: g.t, show: !!show }); }
+  }
+  function guns(g, dt) {
+    g.jets.forEach(function (j) {
+      if (j.state !== 'fly' || j.gun <= 0) return;
+      if (j.side === 'F' && (j.stance === 'hold' && !(j.order.type === 'cover'))) return;
+      if (j.side === 'F' && j.order.type !== 'cover' && !mayShoot(g, j)) return;
+      var tg = null, bd = TUNE.gunRange, aim = 0;
+      g.jets.forEach(function (t) { // aim at where the target will be when the bullets arrive
+        if (t.side === j.side || t.state !== 'fly') return; var d = dist(j, t); if (d > bd) return;
+        var tl = d / 1.5, a = Math.atan2(t.y + Math.sin(t.h) * t.v * tl - j.y, t.x + Math.cos(t.h) * t.v * tl - j.x);
+        if (Math.abs(wrap(a - j.h)) < 9 * D) { bd = d; tg = t; aim = a; }
+      });
+      if (tg) {
+        j.gun -= dt; if (g.t - j.burstT > 1.2) ev(g, 'gun', { id: j.id, side: j.side }); j.burstT = g.t; bullet(g, j, aim, dt);
+        if (tg.side === 'F') tg.seenT = g.t; return;
+      }
+      if (j.side === 'E' && j.hunt) {
+        var c = chuteOf(g, j.hunt);
+        if (c && dist(j, c) < 1.5 && off(j, c) < 10 * D) {
+          c.hp -= dt; j.gun -= dt * 0.4; if (g.t - j.burstT > 1.2) ev(g, 'gun', { id: j.id, side: j.side }); j.burstT = g.t; bullet(g, j, bear(j, c), dt, true);
+          if (g.t - c.hitT > 6) { speak(g, find(g, c.id), 'chuteShot', '', 14); ev(g, 'chuteShot', { id: c.id }); }
+          c.hitT = g.t;
+          if (c.hp <= 0) {
+            c.state = 'dead'; var p = find(g, c.id); p.state = 'dead'; p.fate = 'chute'; g.stats.chutesKilled++; j.hunt = null;
+            say(g, 'Flint', c.call + ' is gone. They shot the parachute.', 'warn'); ev(g, 'dead', { id: c.id });
+          }
+        }
+      }
+    });
+    g.bullets.forEach(function (b) {
+      if (!b.show) for (var i = 0; i < g.jets.length; i++) {
+        var t = g.jets[i]; if (t.side === b.side || t.state !== 'fly') continue;
+        var vx = b.vx - Math.cos(t.h) * t.v, vy = b.vy - Math.sin(t.h) * t.v, rx = t.x - b.x, ry = t.y - b.y, k = clamp((rx * vx + ry * vy) / (vx * vx + vy * vy), 0, dt);
+        if (Math.hypot(rx - vx * k, ry - vy * k) < TUNE.gunHit) { b.t = -99; t.hp -= TUNE.gunHurt; if (g.t - (t.hurtT || -99) > 3) ev(g, 'hurt', { id: t.id, side: t.side, x: t.x, y: t.y }); t.hurtT = g.t; if (t.hp <= 0) { g.stats.gunKills = (g.stats.gunKills || 0) + 1; hitJet(g, t, b.by, 'gun'); } break; }
+      }
+      b.x += b.vx * dt; b.y += b.vy * dt;
+    });
+    g.bullets = g.bullets.filter(function (b) { return g.t - b.t < 1.05; });
+  }
+
+  /* ---------- who sees whom ---------- */
+  function detect(g) {
+    var F = flying(g, 'F'), E = flying(g, 'E'), a = g.awacs;
+    E.forEach(function (e) {
+      var before = visible(g, e), sees = false, low = e.low && g.t - (e.hotT || -99) > 20;
+      if (dist(a, e) < (low ? TUNE.awacsRadarLow : TUNE.awacsRadar)) sees = true;
+      F.forEach(function (f) { var d = dist(f, e); if (d < 5 || (d < (f.stance === 'hold' ? 9 : 17) && off(f, e) < 60 * D)) sees = true; });
+      if (sees) e.visT = Math.max(e.visT, g.t);
+      if (visible(g, e)) { e.last = { x: e.x, y: e.y, h: e.h, t: g.t }; if (!before) { ev(g, 'contact', { id: e.id, first: !e.found }); contactLine(g, e); e.found = true; } }
+      else if (before && sees === false && e.found) ev(g, 'lost', { id: e.id });
+    });
+    F.forEach(function (f) {
+      var was = seen(g, f), R = TUNE.enemyRadar;
+      E.forEach(function (e) { if (e.gone) return; var d = dist(e, f); if (d < 4 || d < R * (off(e, f) < 60 * D ? 1 : TUNE.seenBehind)) f.seenT = Math.max(f.seenT, g.t); });
+      if (!was && seen(g, f)) { ev(g, 'spotted', { id: f.id, part: f.part }); if (f.stance === 'hold' && f.order.type !== 'home' && g.t - (g.said.hf || -99) > 25) { g.said.hf = g.t; say(g, 'Flint', 'They have been seen, and on Hold fire they cannot shoot back! Change their stance!', 'warn'); } }
+    });
+  }
+  function compass(g, e) {
+    var b = bear(g.awacs, e) / D; // y grows downward on screen, so negative is north
+    return b > -30 && b < 30 ? 'east' : b >= 30 && b < 70 ? 'south-east' : b >= 70 && b < 115 ? 'south' : b >= 115 && b < 155 ? 'south-west' : b <= -30 && b > -70 ? 'north-east' : b <= -70 && b > -115 ? 'north' : b <= -115 && b > -155 ? 'north-west' : 'west';
+  }
+  function contactLine(g, e) {
+    if (e.found) return;
+    if (e.role === 'bait') once(g, 'c1', 'Flint', 'Two contacts, ' + compass(g, e) + (e.low ? ', flying low.' : ', flying at us.') + ' We were told to expect four.', 'flint');
+    else once(g, 'c2', 'Flint', (g.said.c1 ? 'New contacts, ' : 'Contacts, ') + compass(g, e) + '! Flying low, and they are coming straight for us!', 'warn');
+  }
+
+  /* ---------- friendly pilots ---------- */
+  function wing(g, j) { // nearest friendly jet
+    var best = null, bd = 1e9; flying(g, 'F').forEach(function (f) { if (f !== j) { var d = dist(f, j); if (d < bd) { bd = d; best = f; } } });
+    return best ? { j: best, d: bd } : null;
+  }
+  function anchor(g, j) {
+    var o = j.order;
+    if (o.type === 'return') return g.awacs;
+    if (o.type === 'cover') return chuteOf(g, o.target) || g.awacs;
+    if (o.type === 'attack') { var t = find(g, o.target); return (t && t.last) || j; }
+    return o;
+  }
+  function onTarget(g, e, except) { var n = 0; flying(g, 'F').forEach(function (f) { if (f !== except && f.tgt === e.id) n++; }); return n; }
+  function inbound(g, e, side) { var n = 0; g.missiles.forEach(function (m) { if (m.to === e.id && m.side === side) n++; }); return n; }
+
+  function finishOrder(g, j, text) { j.order = { type: 'hold', x: j.x, y: j.y }; j.orbDir = 0; if (text) j.act = text; }
+
+  function pick(g, j) {
+    var o = j.order, st = j.stance, a = anchor(g, j), best = null, bs = 1e9;
+    var moving = o.type === 'move' && !o.done;
+    flying(g, 'E').forEach(function (e) {
+      if (!visible(g, e)) return;
+      var d = dist(j, e), da = dist(a, e), dw = dist(g.awacs, e), ok = false, score = d + onTarget(g, e, j) * 7;
+      if (o.type === 'attack') {
+        var main = find(g, o.target);
+        if (e.id === o.target) { ok = true; score -= 12; } else if (main && dist(main, e) < 9) ok = true;
+        else if (d < 7 && st !== 'hold') ok = true;
+        if (st === 'hold' && e.id !== o.target) ok = false;
+      } else if (o.type === 'cover') {
+        ok = da < 15 || d < 7; if (e.hunt === o.target) score -= 25;
+      } else if (st === 'hold') ok = false;
+      else if (st === 'defend') ok = !moving && (d < 9 || (o.type === 'return' && dw < TUNE.defendRange) || (da < 12 && d < 12));
+      else if (st === 'engage') ok = !moving && (d < 8 || (d < 30 && da < 27));
+      else { ok = true; if (j.tgt === e.id) score -= 45; } // All-out: locks on and forgets everything else
+      if (e.gone && (st !== 'allout' || dist(j, g.awacs) > 45) && o.type !== 'attack' && d > 6 && j.trait !== 'reckless') ok = false;
+      if (j.trait === 'reckless' && !moving && st !== 'hold' && st !== 'defend' && d < 30 && j.tgt === e.id) { ok = true; score -= 6; }
+      if (j.trait === 'loyal' && st !== 'hold' && !moving) { // goes after whoever threatens a friend
+        flying(g, 'F').forEach(function (f) { if (f !== j && dist(f, j) < 14 && dist(f, e) < 4 && off(e, f) < 40 * D) { ok = true; score -= 10; } });
+      }
+      if (j.msl <= 0 && st !== 'allout' && o.type !== 'attack' && o.type !== 'cover' && d > (j.gun > 1 ? 7 : 3) && j.trait !== 'reckless') ok = false; // nothing left to shoot with: do not chase
+      if (dw < 18) score -= 8;
+      if (ok && score < bs) { bs = score; best = e; }
+    });
+    return best;
+  }
+
+  /* Our pilots shoot here. Engage and All-out: the moment a missile is locked. Defend: only at what comes close. Hold fire: never. */
+  function shoot(g, j) {
+    var o = j.order, st = j.stance; if (j.msl <= 0 || g.t < j.fireAt || o.type === 'home') return false;
+    var cover = o.type === 'cover' ? chuteOf(g, o.target) : null, best = null, bs = 1e9; if (st === 'hold' && !cover && !j.cleared) return false;
+    var freeAll = st === 'engage' || st === 'allout', allowed = partSeen(g, j.part) || mayShoot(g, j);
+    flying(g, 'E').forEach(function (e) {
+      if (!locked(g, j, e)) return; var d = dist(j, e), q = quality(g, j, e), chosen = o.type === 'attack' && o.target === e.id, hunting = cover && (e.hunt === o.target || dist(e, cover) < 15);
+      if (st === 'hold' && !hunting && e.id !== j.cleared) return;
+      if (!allowed && !hunting) return;
+      if (e.gone && !chosen && st !== 'allout' && d > 8) return;
+      if (e.gone && q < 0.3) return;                                             // do not waste missiles on one that is leaving
+      var free = freeAll || hunting || (chosen && st !== 'hold') || e.id === j.cleared;
+      if (!free && !(d < 10 || dist(g.awacs, e) < TUNE.defendRange)) return;
+      if (!free && q < (j.trait === 'reckless' ? 0.1 : j.trait === 'calm' ? 0.5 : 0.35)) return;
+      var mine = g.missiles.filter(function (m) { return m.from === j.id && m.to === e.id; }).length; if (mine >= (st === 'allout' ? 2 : 1)) return;
+      var sc = inbound(g, e, 'F') * 0.5 - q - (chosen ? 0.6 : 0) - (hunting ? 1 : 0) - (dist(g.awacs, e) < 18 ? 0.5 : 0); if (sc < bs) { bs = sc; best = e; }
+    });
+    if (best) { if (best.id === j.cleared) j.cleared = null; fire(g, j, best); return true; } return false;
+  }
+
+  function faceThreat(g, j, p, leash) {
+    if (j.stance === 'hold' || j.msl <= 0) return false; var b = null, bd = TUNE.lockRange + (j.stance === 'defend' ? TUNE.watchDefend : TUNE.watch);
+    flying(g, 'E').forEach(function (e) { if (!visible(g, e) || e.gone) return; var d = dist(j, e); if (d < bd) { bd = d; b = e; } });
+    if (!b) return false; var dp = dist(j, p);
+    if (dp > leash && Math.cos(wrap(bear(p, j) - bear(p, b))) > 0) { j.back = g.t + 5; }   // too far forward: turn around once, then face them again
+    if (g.t < (j.back || 0)) { goTo(j, p, 0.36); return true; }
+    goTo(j, b, 0.28); j.act = 'Watching ' + b.call; return true;
+  }
+  function thinkFriend(g, j) {
+    var o = j.order, a, d;
+    if (j.fuel < 26) speak(g, j, 'lowfuel', '', 999);
+    if (j.fuel < 11 && o.type !== 'home') { speak(g, j, 'home', '', 999); j.order = o = { type: 'home' }; j.delay = null; j.tgt = null; j.part = -1; fixParts(g); ev(g, 'home', { id: j.id }); }
+    if (o.type === 'home') { j.wantH = bear(j, { x: TUNE.map.x0 - 10, y: j.y * 0.8 }); j.wantV = 0.4; j.hard = false; j.act = 'Flying home, out of fuel'; return; }
+    if (j.delay && g.t > j.delay.until) { var dl = j.delay; j.delay = null; j.order = o = dl.order; say(g, j.call, j.trait === 'reckless' ? 'Fine. Breaking off.' : 'All right. Going. Forgive me.', 'pilot'); }
+
+    // Nervous: runs to the nearest friend when alone near an enemy
+    if (j.trait === 'nervous') {
+      var w = wing(g, j), close = flying(g, 'E').some(function (e) { return visible(g, e) && !e.gone && dist(e, j) < 13; });
+      if (w && w.d > 11 && close && g.t - j.panicT > 34) { j.panicT = g.t; j.panicEnd = g.t + 9; say(g, j.call, 'I am alone out here! I am going back to ' + w.j.call + '!', 'pilot'); ev(g, 'panic', { id: j.id }); }
+      if (g.t < j.panicEnd && w && w.d > 3) { goTo(j, w.j, 0.45); j.act = 'Panicking, running to ' + w.j.call; j.tgt = null; return; }
+    }
+    if (o.type === 'cover' && !chuteOf(g, o.target)) { finishOrder(g, j); o = j.order; }
+    if (o.type === 'attack') {
+      var T = find(g, o.target);
+      if (!T || T.state !== 'fly') { // move on to a nearby second enemy before stopping
+        var nx = null, nd = 30; flying(g, 'E').forEach(function (e) { var d1 = dist(e, j); if (visible(g, e) && !e.gone && d1 < nd) { nd = d1; nx = e; } });
+        if (nx && j.stance !== 'hold' && j.stance !== 'defend') { o.target = nx.id; } else { finishOrder(g, j); o = j.order; }
+      }
+    }
+    a = anchor(g, j);
+
+    // Asking for permission stops as soon as somebody shoots at the AWACS
+    var alarm = j.stance !== 'hold' && g.t - (g.awacsShotT == null ? -99 : g.awacsShotT) < 30;
+    if (alarm && !partSeen(g, j.part)) { j.seenT = g.t; g.prompt = g.prompt && g.prompt.part === j.part ? null : g.prompt; }
+    var unseen = !partSeen(g, j.part), t = pick(g, j), P = pdata(g, j.part);
+    if (unseen && o.type === 'cover' && t && t.hunt === o.target) unseen = false; // the order to cover is already the permission
+    if (!unseen) { j.holdShot = false; j.ambush = null; }
+    if (unseen && j.ambush) { // Ember said yes: line up and shoot as soon as the missile locks
+      var at = find(g, j.ambush);
+      if (!at || at.state !== 'fly') partOf(g, j.part).forEach(function (f) { f.ambush = null; });
+      else if (locked(g, j, at)) {
+        volley(g, j, at);
+        return;
+      }
+      else {
+        if (g.t - j.ambushT > 12) j.ambush = null; else if (visible(g, at)) { chase(g, j, at, 0.42); j.tgt = at.id; j.act = 'Lining up a shot at ' + at.call; return; }
+      }
+    }
+    j.tgt = t ? t.id : null;
+    shoot(g, j);
+
+    // Unseen: ask Ember before shooting
+    if (unseen && j.msl > 0 && (j.stance === 'hold' || j.stance === 'defend') && !asked(g, j.part)) {
+      var bq = 0, bt = null;
+      flying(g, 'E').forEach(function (e) {
+        if (!visible(g, e) || (e.gone && !(o.type === 'attack' && o.target === e.id)) || off(j, e) > TUNE.lockAngle * D || dist(j, e) > lockReach(j, e) + TUNE.askEarly) return;
+        var q = quality(g, j, e, lockReach(j, e)); if (o.type === 'attack' && o.target === e.id) q += 0.01; if (q > bq) { bq = q; bt = e; }
+      });
+      if (bt && bq >= 0.3) propose(g, j, bt, bq, P);
+    }
+    var pr = g.prompt; // the pilot who is offering the shot keeps the nose on the target
+    if (pr && pr.shooter === j.id) { t = find(g, pr.target); }
+
+    if (t && (pr && pr.shooter === j.id || o.type !== 'hold' || true)) {
+      d = dist(j, t); 
+      if (o.type === 'attack' || t) {
+        // Calm pilots stay out of the close fight while they still have missiles
+        if (j.trait === 'calm' && j.msl > 0 && d < 5 && off(t, j) < 60 * D && d > 1.6 && g.t < j.fireAt) { j.wantH = wrap(bear(t, j)); j.wantV = 0.44; j.hard = true; j.act = 'Keeping distance from ' + t.call; return; }
+        chase(g, j, t, j.stance === 'hold' ? 0.38 : 0.44);
+        j.act = g.t - j.burstT < 1 ? 'Firing the gun at ' + t.call : d < 4 ? 'Dogfight with ' + t.call : (o.type === 'cover' ? 'Protecting ' + chuteOf(g, o.target).call + ' from ' + t.call : (unseen ? 'Stalking ' : 'Going after ') + t.call);
+        if (d < 4 && !unseen) j.seenT = g.t;
+        return;
+      }
+    }
+
+    var s = j.slot;
+    if (o.type === 'return' && faceThreat(g, j, g.awacs, 9 + s)) { /* between them and us */ }
+    else if (o.type !== 'return' && (o.type === 'hold' || o.done) && faceThreat(g, j, o, 6 + s * 0.5)) { /* holding, nose to the threat */ }
+    else if (o.type === 'return') { orbit(j, g.awacs, 5 + s * 1.1, dist(j, g.awacs) > 14 ? 0.42 : 0.31); j.act = dist(j, g.awacs) > 15 ? 'Returning to the AWACS' : 'Guarding the AWACS'; }
+    else if (o.type === 'cover') { var c = chuteOf(g, o.target); orbit(j, c, 2.2 + s * 0.5, dist(j, c) > 7 ? 0.46 : 0.32); j.act = dist(j, c) > 7 ? 'Racing to ' + c.call + '\'s parachute' : 'Covering ' + c.call + '\'s parachute'; }
+    else if (o.type === 'attack') { // target is hidden: go to where it was last seen
+      var T2 = find(g, o.target);
+      if (T2.last) { goTo(j, T2.last, 0.42); j.act = 'Searching for ' + T2.call; if (dist(j, T2.last) < 3) finishOrder(g, j); }
+    }
+    else if (o.type === 'move' && !o.done) {
+      var off1 = (s - (o.n - 1) / 2) * 2.4, p = { x: o.x + (o.nx || 0) * off1, y: o.y + (o.ny || 0) * off1 };
+      goTo(j, p, j.stance === 'hold' ? 0.38 : 0.42); j.act = 'Moving';
+      if (dist(j, p) < 2.2) { o.done = true; j.orbDir = 0; }
+    }
+    else { orbit(j, o, 2.6 + s * 0.7, 0.31); j.act = 'Holding position'; }
+  }
+
+  function propose(g, j, t, q, P) {
+    if (g.prompt || g.t < P.holdUntil) return;
+    g.stats.prompts++; partOf(g, j.part).forEach(function (f) { f.asked = true; });
+    g.prompt = { id: ++g.promptN, part: j.part, shooter: j.id, target: t.id, q: q, label: qLabel(q), t: g.t, badT: 0 };
+    ev(g, 'prompt', { id: g.promptN });
+    say(g, j.call, { calm: 'They have not seen us. I have a shot. Your word, Ember.', reckless: 'They are blind! Let me shoot, Ember!', loyal: 'They have not seen us. Shall we shoot?', nervous: 'They do not see us, right? I... have a shot.' }[j.trait], 'ask');
+  }
+  function stepPrompt(g, dt) {
+    var p = g.prompt; if (!p) return;
+    var s = find(g, p.shooter), t = find(g, p.target);
+    if (!s || s.state !== 'fly' || !t || t.state !== 'fly' || partSeen(g, p.part) || s.part !== p.part) { closePrompt(g, partSeen(g, p.part) && s.state === 'fly' ? 'spotted' : 'gone'); return; }
+    p.q = quality(g, s, t, lockReach(s, t)); p.label = qLabel(p.q);
+    if (!visible(g, t) || p.q < 0.2 || off(s, t) > 60 * D) { p.badT += dt; if (p.badT > 2.5) { closePrompt(g, 'gone'); } } else p.badT = 0;
+    if (g.t - p.t > 14) { partOf(g, p.part).forEach(function (f) { f.holdShot = true; }); closePrompt(g, 'noanswer'); }
+  }
+  function closePrompt(g, why) {
+    if (why === 'spotted') say(g, 'Flint', 'They have been seen. The easy shot is gone.', 'flint');
+    if (why === 'noanswer') say(g, 'Flint', 'No answer from you, so they are holding. Order an attack when you want them to shoot.', 'flint');
+    if (why === 'gone') { pdata(g, g.prompt.part).holdUntil = g.t + 8; partOf(g, g.prompt.part).forEach(function (f) { f.asked = false; }); } // the chance passed before an answer, so the question is not used up
+    g.prompt = null;
+  }
+  function volley(g, s, t) {
+    partOf(g, s.part).forEach(function (j) { j.ambush = null; j.cleared = null; j.holdShot = false; });
+    var used = {}, mates = partOf(g, s.part).filter(function (j) { return j !== s && j.msl > 0; });
+    var plan = [[s, t]]; used[t.id] = 1;
+    mates.forEach(function (j) {
+      var b = null, bq = 0.28; flying(g, 'E').forEach(function (e) { if (!visible(g, e) || e.gone || !locked(g, j, e)) return; var q = quality(g, j, e) - (used[e.id] || 0) * 0.12; if ((used[e.id] || 0) < 2 && q > bq) { bq = q; b = e; } });
+      if (b) { used[b.id] = (used[b.id] || 0) + 1; plan.push([j, b]); }
+    });
+    // everybody shoots at the same moment, so nobody spoils the surprise for the others
+    var keep = plan.map(function (x) { return x[0].seenT; });
+    plan.forEach(function (x) { var k = x[0].seenT; fire(g, x[0], x[1]); x[2] = x[0].seenT; x[0].seenT = k; });
+    plan.forEach(function (x) { x[0].seenT = x[2]; });
+    mates.forEach(function (j) { if (!plan.some(function (x) { return x[0] === j; })) j.fireAt = Math.max(j.fireAt, g.t + 7); }); // a late shot would warn them
+  }
+  function answer(g, what) {
+    var p = g.prompt; if (!p) return; var s = find(g, p.shooter), t = find(g, p.target); g.orders++;
+    ev(g, 'answer', { what: what });
+    if (what === 'fire') {
+      partOf(g, p.part).forEach(function (j) { j.holdShot = false; j.cleared = t.id; });
+      if (locked(g, s, t)) volley(g, s, t); else { partOf(g, p.part).forEach(function (j) { j.ambush = t.id; j.ambushT = g.t; }); say(g, s.call, 'Copy. Shooting as soon as I have a lock.', 'pilot'); }
+    } else { partOf(g, p.part).forEach(function (j) { j.holdShot = true; }); say(g, s.call, s.trait === 'reckless' ? 'Seriously? Fine. Holding.' : 'Holding fire.', 'pilot'); }
+    g.prompt = null;
+  }
+
+  /* ---------- enemy pilots ---------- */
+  function retreat(g, e, why) {
+    if (e.gone || e.state !== 'fly') return; if (e.hunt && why === 'losses') { e.leaveAfter = true; return; } e.gone = true; e.hunt = null; e.tgt = null;
+    if (g.t - (g.said.ret || -99) > 6) { g.said.ret = g.t; say(g, 'Flint', e.call + ' is turning for home. Chasing is your choice.', 'flint'); }
+    ev(g, 'retreat', { id: e.id, why: why });
+  }
+  function nearestSeen(g, e, max) { var b = null, bd = max; flying(g, 'F').forEach(function (f) { if (!seen(g, f) || f.order.type === 'home') return; var d = dist(e, f) + onEnemyTarget(g, f, e) * 4; if (d < bd) { bd = d; b = f; } }); return b; }
+  function onEnemyTarget(g, f, except) { var n = 0; flying(g, 'E').forEach(function (e) { if (e !== except && e.tgt === f.id) n++; }); return n; }
+  function enemyShot(g, e, t, need) { if (e.msl > 0 && g.t > e.fireAt && locked(g, e, t) && inbound(g, t, 'E') < 2 && quality(g, e, t) >= need) { fire(g, e, t); e.hotT = g.t; } }
+
+  function thinkEnemy(g, e) {
+    if (!e.gone) {
+      if (e.fuel < 18) retreat(g, e, 'fuel');
+      else if (!e.hunt && (e.leaveAfter || e.msl <= 0 && !(e.gun > 1 && nearestSeen(g, e, 4)))) retreat(g, e, 'empty');
+    }
+    if (e.gone) { var ey = e.y; j0(e, { x: TUNE.map.x1 + 20, y: ey }); return; }
+
+    // The parachute hunter
+    if (e.hunt) {
+      var c = chuteOf(g, e.hunt);
+      if (!c) e.hunt = null;
+      else {
+        var guard = null, gd = 99; flying(g, 'F').forEach(function (f) { if (f.order.type === 'home' || !seen(g, f)) return; var d = dist(f, e); if (d < (f.order.type === 'cover' && f.order.target === c.id ? TUNE.coverReach : 3) && d < gd) { gd = d; guard = f; } });
+        if (guard) { e.tgt = guard.id; chase(g, e, guard, 0.44); enemyShot(g, e, guard, 0.3); return; }
+        e.tgt = null; var dc = dist(e, c);
+        if (dc < 0.35) e.extend = g.t + 5.5;
+        if (g.t < (e.extend || 0)) { e.wantH = e.h; e.wantV = 0.4; e.hard = false; }
+        else { e.wantH = bear(e, c); e.wantV = dc < 4 ? 0.3 : 0.47; e.hard = dc < 8; }
+        return;
+      }
+    }
+    var A = g.awacs, da = dist(e, A), f;
+    if (e.role === 'bait') {
+      if (e.wp) { goTo(e, { x: e.wp.x, y: e.wp.y - (e.slot ? 1.6 : 0) * g.flankSide }, 0.39); if (dist(e, e.wp) < 4 || da < 27 || nearestSeen(g, e, 15)) e.wp = null; else return; }
+      f = nearestSeen(g, e, 24);
+      if (g.t < e.dragEnd) { e.wantH = clamp(bear(A, e), -0.7, 0.7); e.wantV = 0.45; e.hard = false; e.tgt = null; return; }
+      if (f) {
+        var near = flying(g, 'F').filter(function (x) { return seen(g, x) && dist(x, e) < 19; }).length, pals = flying(g, 'E').filter(function (x) { return !x.gone && dist(x, e) < 10; }).length;
+        if (near > pals && e.drags < 2 && dist(e, f) > 8 && e.msl < TUNE.enemyMissiles) {
+          flying(g, 'E').forEach(function (x) { if (x.role === 'bait' && dist(x, e) < 12) { x.drags++; x.dragEnd = g.t + TUNE.dragTime; } });
+          once(g, 'bait', 'Flint', 'They are pulling back east. Careful, Ember. They may want us to follow.', 'flint'); return;
+        }
+        e.tgt = f.id; chase(g, e, f, 0.43); enemyShot(g, e, f, e.msl > 1 ? TUNE.enemyEager : 0.3); return;
+      }
+    } else {
+      if (e.wp) { goTo(e, { x: e.wp.x, y: e.wp.y + (e.slot ? 1.6 : 0) * g.flankSide }, 0.39); if (dist(e, e.wp) < 4 || da < 27) e.wp = null; f = nearestSeen(g, e, 7); if (!f) return; }
+      f = nearestSeen(g, e, e.slot ? 11 : 6.5);          // the second one protects the first
+      if (f) { e.tgt = f.id; chase(g, e, f, 0.44); enemyShot(g, e, f, 0.3); return; }
+    }
+    // Go for the AWACS
+    e.tgt = 'awacs';
+    if (da < 5) e.extend = g.t + 9;
+    if (g.t < (e.extend || 0)) { e.wantH = bear(A, e); e.wantV = 0.42; e.hard = false; }
+    else { goTo(e, A, 0.43); e.hard = da < 12; if (locked(g, e, A) && e.msl > 0 && g.t > e.fireAt) { fire(g, e, A); e.hotT = g.t; } }
+  }
+  function j0(e, p) { e.wantH = bear(e, p); e.wantV = 0.45; e.hard = false; e.act = 'Leaving'; }
+
+  function stepChutes(g, dt) {
+    g.chutes.forEach(function (c) {
+      if (c.state !== 'air') return;
+      c.left -= dt; c.x -= 0.006 * dt; c.y += 0.003 * dt;
+      if (c.side === 'E') { if (c.left <= 0) c.state = 'safe'; return; }
+      if (c.left <= 0) { landed(g, c); return; }
+      var h = flying(g, 'E').filter(function (e) { return e.hunt === c.id; })[0];
+      if (c.hunter && !h) { c.hunter = null; c.nextHunt = Math.max(c.nextHunt, g.t + TUNE.huntAgain); }
+      if (!h && g.chuteHunt && g.t > c.nextHunt) {
+        var best = null, bd = TUNE.huntRange;
+        flying(g, 'E').forEach(function (e) { if (e.gone || e.hunt || e.gun < 1 || e.evade) return; if (e.role === 'strike' && e.msl > 0 && dist(e, c) > TUNE.strikerHunt) return; var d = dist(e, c); if (d < bd) { bd = d; best = e; } });
+        if (best) {
+          best.hunt = c.id; best.extend = 0; c.hunter = best.id; if (!c.hunted) { c.hunted = true; g.stats.chutesHunted++; }
+          say(g, 'Flint', best.call + ' is turning toward ' + c.call + '. They are going to shoot the parachute!', 'warn'); ev(g, 'hunt', { id: c.id });
+          best.visT = Math.max(best.visT, g.t);
+        } else c.nextHunt = g.t + 3;
+      }
+      // Loyal pilots go by themselves when it is near
+      flying(g, 'F').forEach(function (j) {
+        if (j.trait === 'loyal' && !j.wentFor && g.t - c.t0 > 3 && dist(j, c) < 20 && j.order.type !== 'home' && j.order.type !== 'cover' && g.t - j.orderT > 6) {
+          j.wentFor = true; j.order = { type: 'cover', target: c.id }; splitOff(g, [j]); say(g, j.call, 'I am going to ' + c.call + '. I am not leaving them there.', 'pilot'); ev(g, 'loyal', { id: j.id });
+        }
+      });
+    });
+    g.chutes = g.chutes.filter(function (c) { return c.state === 'air' || g.t - (c.endT || (c.endT = g.t)) < 6; });
+  }
+  function landed(g, c) { c.state = 'safe'; var p = find(g, c.id); p.state = 'rescued'; p.fate = 'rescued'; g.stats.chutesSafe++; speak(g, p, 'chuteSafe', '', 0); ev(g, 'safe', { id: c.id }); }
+
+  function stepAwacs(g, dt) {
+    var a = g.awacs, o = a.order, tgt;
+    if (o.type === 'move' && dist(a, o) < 1.5) a.order = o = { type: 'hold', x: o.x, y: o.y };
+    if (o.type === 'move') { tgt = bear(a, o); a.wv = TUNE.awacsSpeed * 1.25; }
+    else { var d = dist(a, o), b = bear(o, a), r = 2.6; tgt = d > 6 ? bear(a, o) : wrap(b + PI / 2 + clamp((d - r) / r, -0.9, 0.9)); a.wv = 0.14; }
+    var w = clamp(wrap(tgt - a.h) * 1.2, -0.085, 0.085); a.turn += clamp(w - a.turn, -0.05 * dt, 0.05 * dt); a.h = wrap(a.h + a.turn * dt);
+    a.v += clamp(a.wv - a.v, -0.01 * dt, 0.008 * dt); a.x += Math.cos(a.h) * a.v * dt; a.y += Math.sin(a.h) * a.v * dt;
+    a.trailT -= dt; if (a.trailT <= 0) { a.trailT = 1.2; a.trail.push(a.x, a.y); if (a.trail.length > 30) a.trail.splice(0, 2); }
+  }
+
+  /* ---------- orders from the player ---------- */
+  function fixParts(g) { // the part with the leader (or the most skilled pilot left) is always Alpha; no gaps
+    var F = flying(g, 'F').filter(function (j) { return j.order.type !== 'home'; }), map = {}, n = 0;
+    var ns = []; F.slice().sort(function (a, b) { return b.skill - a.skill; }).forEach(function (j) { if (ns.indexOf(j.part) < 0) ns.push(j.part); });
+    var old = g.parts, np = {}; ns.forEach(function (p) { map[p] = n; if (old[p]) np[n] = old[p]; n++; });
+    F.forEach(function (j) { j.part = map[j.part]; });
+    if (g.prompt) { if (map[g.prompt.part] == null) g.prompt = null; else g.prompt.part = map[g.prompt.part]; }
+    g.parts = np;
+  }
+  function splitOff(g, set) {
+    var parts = {}; set.forEach(function (j) { parts[j.part] = 1; });
+    var ks = Object.keys(parts), whole = ks.length === 1 && partOf(g, +ks[0]).length === set.length;
+    if (whole) return; var n = 10 + g.nid++; set.forEach(function (j) { j.part = n; }); fixParts(g);
+  }
+  function rejoin(g, set) {
+    var o = set[0].order; if (o.type !== 'return') return;
+    var mate = flying(g, 'F').filter(function (j) { return set.indexOf(j) < 0 && !j.delay && j.order.type === o.type && j.order.target === o.target; })[0];
+    if (!mate) return; var a = set[0].part, b = mate.part; if (a === b) return;
+    flying(g, 'F').forEach(function (j) { if (j.part === a) j.part = b; }); fixParts(g);
+    partOf(g, mate.part).forEach(function (j, i) { j.slot = i; });
+  }
+  function order(g, ids, o) {
+    if (g.over) return;
+    if (ids.indexOf('awacs') >= 0) {
+      if (o.type === 'move') g.awacs.order = { type: 'move', x: clamp(o.x, TUNE.map.x0 + 3, TUNE.map.x1 - 3), y: clamp(o.y, TUNE.map.y0 + 3, TUNE.map.y1 - 3) };
+      else if (o.type === 'hold') g.awacs.order = { type: 'hold', x: g.awacs.x, y: g.awacs.y };
+      else return; g.orders++; ev(g, 'order', { o: o.type, awacs: true }); say(g, 'Flint', o.type === 'move' ? 'Moving the AWACS. Slowly, as always.' : 'Holding the AWACS here.', 'flint'); return;
+    }
+    var set = ids.map(function (i) { return find(g, i); }).filter(function (j) { return j && j.side === 'F' && j.state === 'fly' && j.order.type !== 'home'; });
+    if (!set.length) return;
+    g.orders++; ev(g, 'order', { o: o.type }); splitOff(g, set);
+    var cx = 0, cy = 0; set.forEach(function (j) { cx += j.x / set.length; cy += j.y / set.length; });
+    var refused = null;
+    set.forEach(function (j, i) {
+      j.slot = i;
+      var n = { type: o.type, n: set.length }; if (o.target) n.target = o.target;
+      if (o.type === 'move') { n.x = clamp(o.x, TUNE.map.x0 + 2, TUNE.map.x1 - 2); n.y = clamp(o.y, TUNE.map.y0 + 2, TUNE.map.y1 - 2); var b = Math.atan2(n.y - cy, n.x - cx); n.nx = -Math.sin(b); n.ny = Math.cos(b); if (set.length === 1) n.nx = n.ny = 0; else { n.x -= 0; } }
+      if (o.type === 'hold') { n.x = cx; n.y = cy; }
+      j.orderT = g.t; j.ambush = null; j.cleared = null; if (o.type === 'attack') j.holdShot = false;
+      // Personality: may delay once. Giving the order again forces it.
+      if (j.delay) { j.delay = null; j.order = n; j.orbDir = 0; say(g, j.call, j.trait === 'reckless' ? 'Okay, okay! Breaking off!' : 'Understood. I hate this.', 'pilot'); refused = j; return; }
+      var T = j.tgt && find(g, j.tgt), pulling = o.type === 'move' || o.type === 'return' || o.type === 'hold' || o.type === 'cover';
+      if (j.trait === 'reckless' && pulling && T && T.state === 'fly' && dist(T, j) < 13 && j.stance !== 'hold' && g.t - j.disobeyT > 30) {
+        j.disobeyT = g.t; j.delay = { until: g.t + 8, order: n }; refused = j; say(g, j.call, 'Not yet! I almost have ' + T.call + '!', 'pilot'); ev(g, 'disobey', { id: j.id }); return;
+      }
+      if (j.trait === 'loyal' && j.order.type === 'cover' && o.type !== 'cover' && chuteOf(g, j.order.target) && dist(chuteOf(g, j.order.target), j) < 14 && g.t - j.disobeyT > 30) {
+        j.disobeyT = g.t; j.delay = { until: g.t + 9, order: n }; refused = j; say(g, j.call, 'No. I am not leaving ' + chuteOf(g, j.order.target).call + '.', 'pilot'); ev(g, 'disobey', { id: j.id }); return;
+      }
+      j.order = n; j.orbDir = 0;
+    });
+    var v = set.filter(function (j) { return j !== refused; });
+    if (v.length === set.length) rejoin(g, set);
+    if (v.length) { var sp = v[(g.R() * v.length) | 0], tn = o.target ? (find(g, o.target) || {}).call : ''; speak(g, sp, o.type === 'return' ? 'ret' : o.type, tn, 3); }
+  }
+  function stance(g, ids, s) {
+    if (g.over) return; var n = 0;
+    ids.forEach(function (i) { var j = find(g, i); if (j && j.side === 'F' && !j.isAwacs && j.state === 'fly' && j.stance !== s) { j.stance = s; j.holdShot = false; j.cleared = null; n++; if (g.prompt && g.prompt.part === j.part && (s === 'engage' || s === 'allout')) g.prompt = null; } });
+    if (n) { g.orders++; ev(g, 'stance', { s: s }); }
+  }
+
+  /* Split one group into two, or join jets from different groups. Everybody keeps the order they had. Returns the ids to select. */
+  function split(g, ids) {
+    var set = ids.map(function (i) { return find(g, i); }).filter(function (j) { return j && j.side === 'F' && !j.isAwacs && j.state === 'fly' && j.order.type !== 'home'; });
+    if (set.length < 1 || g.over) return ids;
+    var ps = {}; set.forEach(function (j) { ps[j.part] = 1; }); var same = Object.keys(ps).length === 1, whole = same && partOf(g, set[0].part).length === set.length;
+    if (whole && set.length < 2) return ids;
+    if (whole) { set.sort(function (a, b) { return b.skill - a.skill; }); set = set.length === 2 ? [set[1]] : set.slice(1, -1); } // best and least experienced stay together
+    splitOff(g, set); g.orders++; ev(g, 'split', { join: !same });
+    say(g, 'Flint', same ? 'Splitting them up. Two groups now, Ember. Give each one its own orders.' : 'They are flying as one group again.', 'flint');
+    return set.map(function (j) { return j.id; });
+  }
+
+  function finish(g, how) {
+    if (g.over) return; g.over = how; g.prompt = null; ev(g, 'over', { how: how });
+    g.chutes.forEach(function (c) { if (c.side === 'F' && c.state === 'air') { if (how === 'win') landed(g, c); else { find(g, c.id).fate = 'missing'; } } });
+    g.jets.forEach(function (j) { if (j.side === 'F' && !j.fate) j.fate = j.state === 'fly' ? (how === 'win' ? 'flying' : 'alone') : j.state === 'home' ? 'home' : j.fate; });
+  }
+
+  function step(g, dt) {
+    if (g.over) { g.t += dt; stepMissilesAfter(g, dt); return; }
+    g.t += dt;
+    if (g.t > 24 && !g.orders) once(g, 'nudge', 'Flint', 'Last Light will stay beside us until you send them, Ember. Right-click an enemy or the map.', 'warn');
+    var fb = g.jets.filter(function (e) { return e.side === 'E' && e.found; }).length;
+    if (g.t > 36 && fb === 2) once(g, 'warn4', 'Flint', 'I still see only two. The others must be flying low, where our radar is weak.', 'flint');
+    if (g.t > 30 && fb === 0) once(g, 'none', 'Flint', 'Nothing on radar, and I do not like it. They must be flying low. Watch the north and the south.', 'flint');
+    if (!g.said.c2 && g.t > 45 && !flying(g, 'E').some(function (e) { return e.role === 'bait' && !e.gone; })) once(g, 'lull', 'Flint', 'The first two are dealt with. The others are still out there, and we are the target. Who is guarding us?', 'flint');
+    g.detT = (g.detT || 0) - dt; if (g.detT <= 0) { g.detT = 0.2; detect(g); updateLocks(g); }
+    for (var i = 0; i < g.jets.length; i++) {
+      var j = g.jets[i]; if (j.state !== 'fly') continue;
+      j.think -= dt;
+      if (j.think <= 0) { j.think = 0.2; if (!dodge(g, j)) { if (j.side === 'F') thinkFriend(g, j); else thinkEnemy(g, j); } else if (j.side === 'F' && (j.stance === 'engage' || j.stance === 'allout') && shoot(g, j)) { /* shoots back while dodging */ } else if (j.side === 'E' && !j.gone && j.tgt && j.tgt !== 'awacs' && find(g, j.tgt) && find(g, j.tgt).state === 'fly') enemyShot(g, j, find(g, j.tgt), TUNE.enemyEager); else if (j.side === 'F' && j.fuel < 11 && j.order.type !== 'home') { j.order = { type: 'home' }; j.part = -1; fixParts(g); } }
+      fly(g, j, dt);
+      if (j.side === 'F' && j.order.type === 'home' && j.x < TUNE.map.x0) { j.state = 'home'; j.fate = 'home'; ev(g, 'left', { id: j.id }); }
+      if (j.side === 'E' && j.gone && (j.x > TUNE.map.x1 || Math.abs(j.y) > TUNE.map.y1 + 4 || (dist(j, g.awacs) > 40 && !flying(g, 'F').some(function (f) { return dist(f, j) < 9; })))) { j.state = 'left'; g.eGone++; ev(g, 'left', { id: j.id }); }
+    }
+    stepAwacs(g, dt); stepFlares(g, dt); stepMissiles(g, dt); if (g.over) return;
+    guns(g, dt); stepChutes(g, dt); stepPrompt(g, dt);
+    g.booms = g.booms.filter(function (b) { return g.t - b.t < 3; });
+    if (!flying(g, 'E').length) finish(g, 'win');
+  }
+  function stepMissilesAfter(g, dt) { g.booms = g.booms.filter(function (b) { return g.t - b.t < 3; }); }
+
+  return {
+    TUNE: TUNE, TRAITS: TRAITS, create: create, step: step, order: order, stance: stance, split: split, locked: locked, lockReach: lockReach, answer: answer, find: find, flying: flying, visible: visible, seen: seen,
+    partOf: partOf, partSeen: partSeen, chuteOf: chuteOf, quality: quality, qLabel: qLabel, dist: dist, off: off, bear: bear, _: { makeJet: makeJet, fire: fire }
+  };
+})();
+</script>
+<script id="ui">
+/* ============================================================
+   PART 2: THE SCREEN AND THE CONTROLS
+   ============================================================ */
+(function () {
+  'use strict';
+  var S = SIM, T = SIM.TUNE, $ = function (i) { return document.getElementById(i); };
+  var cv = $('c'), cx = cv.getContext('2d'), W = 0, H = 0, DPR = 1;
+  var g = null, sel = [], speed = 1, lastSpeed = 1, running = false, arm = null, sound = true, huntSetting = true;
+  var cam = { x: 6, y: 0, s: 10, ts: 10, ax: 0, ay: 0, follow: null, fit: 10 };
+  var pops = [], shake = 0; // short texts on the map, camera shake
+  var held = {}, box = null; // keys held down, selection box
+  var mouse = { x: -99, y: -99, over: false }, drag = null, hints = [], marks = [], evN = 0, radioN = 0, first = {}, askReal = 0, overT = 0, quotes = {}, uiT = 0;
+  var C = { sea: '#12262f', land: '#1f3636', coast: '#4a6a64', grid: 'rgba(200,220,215,.05)', gold: '#ecb651', ember: '#ff8347', red: '#f0565f', text: '#f4ead6', dim: '#a9b5b0' };
+  var GREEK = ['\u03b1', '\u03b2', '\u03b3', '\u03b4'], GNAME = ['Alpha', 'Beta', 'Gamma', 'Delta'];
+  var STANCE = {
+    hold: ['Hold fire', 'They do not shoot, except the one surprise shot you approve. Use it to sneak close.'],
+    defend: ['Defend', 'They stay where you put them and only shoot at enemies that come close to them or to the AWACS.'],
+    engage: ['Engage', 'They shoot as soon as a missile is locked, chase nearby enemies, then come back.'],
+    allout: ['All-out', 'They shoot as soon as they lock, two missiles per target, chase anywhere and dodge late.']
+  };
+
+  /* ---------- small helpers ---------- */
+  function sx(x) { return (x - cam.x) * cam.s + W / 2; } function sy(y) { return (y - cam.y) * cam.s + H / 2; }
+  function wx(x) { return (x - W / 2) / cam.s + cam.x; } function wy(y) { return (y - H / 2) / cam.s + cam.y; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function split() { return cam.fit * 2.1; }                                   // zoom level where icons become jets
+  function jetness() { return clamp((cam.s / split() - 0.94) / 0.12, 0, 1); } // 0 = squad icons, 1 = single jets
+  function jetView() { return cam.s >= split(); }
+  function mmss(t) { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
+  function ours() { return S.flying(g, 'F').filter(function (j) { return j.order.type !== 'home'; }); }
+  function parts() { var o = {}; ours().forEach(function (j) { (o[j.part] = o[j.part] || []).push(j); }); return Object.keys(o).map(function (k) { return { n: +k, jets: o[k] }; }); }
+  function partName(n) { return parts().length > 1 ? 'Last Light ' + GNAME[n] : 'Last Light'; }
+  function html(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
+
+  /* All sounds are made here, there are no sound files. */
+  var ac = null, noiseBuf = null;
+  function audio() {
+    if (!sound) return null;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      return ac;
+    } catch (e) { sound = false; return null; }
+  }
+  function beep(f, d, n, vol, type) {
+    var c = audio(); if (!c) return;
+    for (var i = 0; i < (n || 1); i++) { var o = c.createOscillator(), v = c.createGain(), t = c.currentTime + i * (d + 0.06); o.frequency.value = f; o.type = type || 'triangle'; v.gain.setValueAtTime(vol || 0.07, t); v.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(v); v.connect(c.destination); o.start(t); o.stop(t + d); }
+  }
+  function noise(f0, f1, d, vol, q) { // filtered noise: a missile leaving, an explosion, a radio click
+    var c = audio(); if (!c) return; var s = c.createBufferSource(), f = c.createBiquadFilter(), v = c.createGain(), t = c.currentTime;
+    s.buffer = noiseBuf; f.type = q ? 'bandpass' : 'lowpass'; f.Q.value = q || 0.7; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.001, t + d); s.connect(f); f.connect(v); v.connect(c.destination); s.start(t, Math.random()); s.stop(t + d);
+  }
+  function boom(big) { noise(big ? 900 : 600, 50, big ? 1.5 : 0.8, big ? 0.5 : 0.25); beep(big ? 60 : 80, big ? 0.7 : 0.4, 1, big ? 0.3 : 0.15, 'sine'); }
+  var CALM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- map shapes (invented) ---------- */
+  function blob(x, y, rx, ry, seed, n) { var p = [], a, r; for (var i = 0; i < n; i++) { a = i / n * Math.PI * 2; r = 1 + 0.17 * Math.sin(a * 3 + seed) + 0.1 * Math.sin(a * 5 + seed * 2.3) + 0.05 * Math.sin(a * 11 + seed * 5); p.push(x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r); } return p; }
+  var LAND = [blob(-74, 4, 34, 62, 1.2, 90), blob(-26, 30, 5, 3.4, 2.2, 40), blob(-20, 34, 2.2, 1.6, 0.4, 26), blob(-30, -27, 4.2, 6, 4.1, 40), blob(18, 25, 6.5, 3.5, 3.3, 40), blob(27, -22, 3.6, 5.6, 5.4, 40), blob(33, -29, 1.7, 1.4, 1.1, 24), blob(94, -10, 28, 58, 2.7, 90)];
+
+  /* ---------- drawing ---------- */
+  function poly(p) { cx.beginPath(); for (var i = 0; i < p.length; i += 2) { if (i) cx.lineTo(sx(p[i]), sy(p[i + 1])); else cx.moveTo(sx(p[0]), sy(p[1])); } cx.closePath(); }
+  function text(s, x, y, col, size, al, bold) { cx.font = (bold ? '600 ' : '') + (size || 12) + 'px Bahnschrift, "Segoe UI", sans-serif'; cx.textAlign = al || 'left'; cx.lineWidth = 3; cx.strokeStyle = 'rgba(11,23,29,.85)'; cx.lineJoin = 'round'; cx.strokeText(s, x, y); cx.fillStyle = col; cx.fillText(s, x, y); }
+  function trail(p, col, w, j) {
+    if (p.length < 4) return; cx.strokeStyle = col; cx.lineWidth = w; var n = p.length / 2, a0 = cx.globalAlpha;
+    for (var k = 0; k < 4; k++) { var a = Math.floor(k * (n - 1) / 4), b = Math.floor((k + 1) * (n - 1) / 4); cx.globalAlpha = a0 * (0.12 + k * 0.16); cx.beginPath(); cx.moveTo(sx(p[a * 2]), sy(p[a * 2 + 1])); for (var i = a + 1; i <= b; i++) cx.lineTo(sx(p[i * 2]), sy(p[i * 2 + 1])); if (k === 3 && j) cx.lineTo(sx(j.x), sy(j.y)); cx.stroke(); }
+    cx.globalAlpha = a0;
+  }
+  function dart(x, y, h, r, fill, stripe) {
+    cx.save(); cx.translate(x, y); cx.rotate(h); cx.beginPath(); cx.moveTo(r * 1.25, 0); cx.lineTo(-r * 0.85, r * 0.8); cx.lineTo(-r * 0.4, 0); cx.lineTo(-r * 0.85, -r * 0.8); cx.closePath();
+    cx.fillStyle = fill; cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = 'rgba(11,23,29,.9)'; cx.stroke();
+    if (stripe) { cx.strokeStyle = stripe; cx.lineWidth = Math.max(1.5, r * 0.18); cx.beginPath(); cx.moveTo(r * 0.75, 0); cx.lineTo(-r * 0.35, 0); cx.stroke(); } cx.restore();
+  }
+  function ring(x, y, r, col, w, dash) { cx.strokeStyle = col; cx.lineWidth = w || 1; cx.setLineDash(dash || []); cx.beginPath(); cx.arc(x, y, Math.max(0, r), 0, 7); cx.stroke(); cx.setLineDash([]); }
+
+  function draw(now) {
+    var jn = jetness(), M = T.map, i, a = g.awacs;
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.fillStyle = C.sea; cx.fillRect(0, 0, W, H); if (shake > 0.3 && !CALM) cx.translate(Math.sin(now / 17) * shake, Math.cos(now / 13) * shake);
+    LAND.forEach(function (p) { poly(p); cx.fillStyle = C.land; cx.fill(); cx.strokeStyle = C.coast; cx.lineWidth = 1.2; cx.stroke(); });
+    cx.strokeStyle = C.grid; cx.lineWidth = 1; cx.beginPath(); for (i = -50; i <= 60; i += 10) { cx.moveTo(sx(i), sy(M.y0)); cx.lineTo(sx(i), sy(M.y1)); } for (i = -40; i <= 40; i += 10) { cx.moveTo(sx(M.x0), sy(i)); cx.lineTo(sx(M.x1), sy(i)); } cx.stroke();
+    cx.strokeStyle = 'rgba(244,234,214,.22)'; cx.setLineDash([8, 7]); cx.strokeRect(sx(M.x0), sy(M.y0), (M.x1 - M.x0) * cam.s, (M.y1 - M.y0) * cam.s); cx.setLineDash([]);
+
+    // What our radar sees
+    if (a.state === 'fly') {
+      cx.fillStyle = 'rgba(236,182,81,.035)'; cx.beginPath(); cx.arc(sx(a.x), sy(a.y), T.awacsRadar * cam.s, 0, 7); cx.fill();
+      ring(sx(a.x), sy(a.y), T.awacsRadar * cam.s, 'rgba(236,182,81,.4)', 1.2); ring(sx(a.x), sy(a.y), T.awacsRadarLow * cam.s, 'rgba(236,182,81,.28)', 1, [3, 6]);
+      cx.globalAlpha = 1 - jn; if (jn < 1) { text('Our radar', sx(a.x + T.awacsRadar * 0.8) + 8, sy(a.y - T.awacsRadar * 0.6), 'rgba(236,182,81,.8)', 12); text('Low-flying jets show only inside here', sx(a.x + T.awacsRadarLow * 0.8) + 8, sy(a.y + T.awacsRadarLow * 0.6), 'rgba(236,182,81,.7)', 12); } cx.globalAlpha = 1;
+    }
+
+    var mySel = sel.filter(function (id) { return id !== 'awacs'; }).map(function (id) { return S.find(g, id); }).filter(function (j) { return j && j.state === 'fly'; });
+    var E = S.flying(g, 'E');
+
+    // Enemy radar. Its size depends only on the enemy
+    E.forEach(function (e) {
+      if (!S.visible(g, e) || e.gone) return; var R = T.enemyRadar, hid = mySel.some(function (j) { return !S.seen(g, j); }); cx.fillStyle = 'rgba(240,86,95,' + (hid ? 0.075 : 0.035) + ')'; cx.strokeStyle = 'rgba(240,86,95,' + (hid ? 0.32 : 0.16) + ')'; cx.lineWidth = 1;
+      cx.beginPath(); cx.arc(sx(e.x), sy(e.y), R * cam.s, e.h - Math.PI / 3, e.h + Math.PI / 3); cx.arc(sx(e.x), sy(e.y), R * T.seenBehind * cam.s, e.h + Math.PI / 3, e.h - Math.PI / 3 + Math.PI * 2); cx.closePath(); cx.fill(); cx.stroke();
+    });
+    // Missile lock range of the selected jets
+    var LA = T.lockAngle * Math.PI / 180; mySel.forEach(function (j, n) {
+      if (j.msl <= 0) return; var x = sx(j.x), y = sy(j.y), r = T.lockRange * cam.s; cx.fillStyle = 'rgba(236,182,81,.022)'; cx.beginPath(); cx.moveTo(x, y); cx.arc(x, y, r, j.h - LA, j.h + LA); cx.closePath(); cx.fill();
+      cx.strokeStyle = 'rgba(236,182,81,.5)'; cx.lineWidth = 1.3; cx.beginPath(); cx.arc(x, y, r, j.h - LA, j.h + LA); cx.stroke();
+      if (n === 0) text('missile range', x + Math.cos(j.h + LA) * r, y + Math.sin(j.h + LA) * r + 14, 'rgba(236,182,81,.75)', 11, 'center');
+    });
+
+    // Smoke that stays after a missile is gone
+    g.smoke.forEach(function (s) { cx.globalAlpha = Math.max(0, 0.5 * (1 - (g.t - s.t) / 5)); trail(s.p, s.side === 'F' ? '#cbbf9f' : '#b88a8a', 2.5 + (g.t - s.t) * 0.7); cx.globalAlpha = 1; });
+
+    // Order lines
+    var drawn = {};
+    ours().forEach(function (j) {
+      var o = j.order, p = null, col = 'rgba(236,182,81,.55)'; if (o.type === 'move' && !o.done) p = o; else if (o.type === 'attack') { p = S.find(g, o.target); p = p && (S.visible(g, p) ? p : p.last); col = 'rgba(240,86,95,.6)'; } else if (o.type === 'cover') { p = S.chuteOf(g, o.target); col = 'rgba(255,131,71,.7)'; }
+      if (!p) return; var on = sel.indexOf(j.id) >= 0; cx.globalAlpha = on ? 1 : 0.35; cx.strokeStyle = col; cx.lineWidth = 1.3; cx.setLineDash([5, 6]); cx.beginPath(); cx.moveTo(sx(j.x), sy(j.y)); cx.lineTo(sx(p.x), sy(p.y)); cx.stroke(); cx.setLineDash([]);
+      var k = o.type + (o.target || Math.round(o.x) + ',' + Math.round(o.y)); if (!drawn[k]) { drawn[k] = 1; ring(sx(p.x), sy(p.y), o.type === 'move' ? 6 : 17, col, 1.6); } cx.globalAlpha = 1;
+    });
+    if (a.order.type === 'move') { cx.strokeStyle = 'rgba(143,211,164,.6)'; cx.setLineDash([5, 6]); cx.beginPath(); cx.moveTo(sx(a.x), sy(a.y)); cx.lineTo(sx(a.order.x), sy(a.order.y)); cx.stroke(); cx.setLineDash([]); ring(sx(a.order.x), sy(a.order.y), 7, 'rgba(143,211,164,.8)', 1.6); }
+
+    // Missiles
+    g.missiles.forEach(function (m) {
+      var col = m.side === 'F' ? '#ffe2a0' : '#ff8a8f', t = S.find(g, m.to); trail(m.trail, m.side === 'F' ? C.gold : C.red, 2, m);
+      if (t && t.state === 'fly') { cx.strokeStyle = m.side === 'F' ? 'rgba(236,182,81,.22)' : 'rgba(240,86,95,.32)'; cx.lineWidth = 1; cx.setLineDash([2, 5]); cx.beginPath(); cx.moveTo(sx(m.x), sy(m.y)); cx.lineTo(sx(t.x), sy(t.y)); cx.stroke(); cx.setLineDash([]); }
+      cx.save(); cx.translate(sx(m.x), sy(m.y)); cx.rotate(m.h); cx.fillStyle = m.side === 'F' ? 'rgba(255,200,110,.35)' : 'rgba(255,120,110,.35)'; cx.beginPath(); cx.arc(-4, 0, (m.age < 5 ? 7 : 4) + Math.sin(now / 30) * 1.5, 0, 7); cx.fill(); cx.fillStyle = col; cx.fillRect(-4, -1.7, 10 + jn * 4, 3.4); cx.restore();
+    });
+    // Bullets and flares
+    cx.lineWidth = 1.6; g.bullets.forEach(function (b) { cx.strokeStyle = b.side === 'F' ? 'rgba(255,232,160,.95)' : 'rgba(255,150,130,.95)'; cx.beginPath(); cx.moveTo(sx(b.x), sy(b.y)); cx.lineTo(sx(b.x - b.vx * 0.06), sy(b.y - b.vy * 0.06)); cx.stroke(); });
+    g.flares.forEach(function (f) { var a = g.t - f.t, k = 1 - a / T.flareLife, z = 1 + jn; for (var n = 0; n < 6; n++) { var an = n * 1.05 + f.x * 9, r = (4 + 16 * Math.sqrt(a)) * z * (0.6 + (n % 3) * 0.25), x = sx(f.x) + Math.cos(an) * r, y = sy(f.y) + Math.sin(an) * r; cx.fillStyle = 'rgba(255,190,90,' + 0.28 * k + ')'; cx.beginPath(); cx.arc(x, y, 5.5 * z, 0, 7); cx.fill(); cx.fillStyle = 'rgba(255,248,220,' + k + ')'; cx.beginPath(); cx.arc(x, y, (1.6 + Math.sin(now / 40 + n) * 0.5) * z, 0, 7); cx.fill(); } });
+
+    // The AWACS: a bigger plane with a radar disc
+    if (a.state === 'fly') {
+      trail(a.trail, '#8fd3a4', 1.5, a); var ar = 13 + jn * 7, ax = sx(a.x), ay = sy(a.y); if (sel[0] === 'awacs') ring(ax, ay, ar + 9, C.text, 2);
+      if (g.missiles.some(function (m) { return m.to === 'awacs'; })) ring(ax, ay, ar + 13 + 4 * Math.sin(now / 90), C.red, 2.5);
+      cx.save(); cx.translate(ax, ay); cx.rotate(a.h); cx.fillStyle = C.text; cx.strokeStyle = 'rgba(11,23,29,.9)'; cx.lineWidth = 1.5;
+      cx.beginPath(); cx.moveTo(ar * 1.2, 0); cx.lineTo(ar * 0.9, ar * 0.17); cx.lineTo(ar * 0.2, ar * 0.17); cx.lineTo(-ar * 0.15, ar); cx.lineTo(-ar * 0.42, ar); cx.lineTo(-ar * 0.25, ar * 0.17); cx.lineTo(-ar * 0.8, ar * 0.14); cx.lineTo(-ar, ar * 0.45); cx.lineTo(-ar * 1.15, ar * 0.45); cx.lineTo(-ar, 0);
+      cx.lineTo(-ar * 1.15, -ar * 0.45); cx.lineTo(-ar, -ar * 0.45); cx.lineTo(-ar * 0.8, -ar * 0.14); cx.lineTo(-ar * 0.25, -ar * 0.17); cx.lineTo(-ar * 0.42, -ar); cx.lineTo(-ar * 0.15, -ar); cx.lineTo(ar * 0.2, -ar * 0.17); cx.lineTo(ar * 0.9, -ar * 0.17); cx.closePath(); cx.fill(); cx.stroke();
+      cx.beginPath(); cx.arc(-ar * 0.2, 0, ar * 0.36, 0, 7); cx.fillStyle = C.ember; cx.fill(); cx.stroke(); cx.restore();
+      text('AWACS (you)', ax, ay + ar + 17, C.text, 13, 'center', true);
+    }
+
+    // Enemies we see, and ghosts of the ones we lost
+    g.jets.forEach(function (e) {
+      if (e.side !== 'E' || !e.last || e.state === 'down') return; var vis = S.visible(g, e) && e.state === 'fly';
+      if (vis) {
+        trail(e.trail, C.red, 1.3, e); var r = 8 + jn * 5; cx.globalAlpha = e.gone ? 0.55 : 1; dart(sx(e.x), sy(e.y), e.h, r, C.red); 
+        text(e.call, sx(e.x), sy(e.y) - r - 6, '#ff9aa0', 12, 'center', true); if (e.gone) text('leaving', sx(e.x), sy(e.y) + r + 14, C.dim, 11, 'center'); else if (e.hunt && e.tgt) text('fighting ' + ((S.find(g, e.tgt) || {}).call || ''), sx(e.x), sy(e.y) + r + 14, '#ff9aa0', 12, 'center'); else if (e.hunt) text('hunting the parachute', sx(e.x), sy(e.y) + r + 14, '#ffb0a6', 12, 'center', true); cx.globalAlpha = 1;
+      } else {
+        var age = g.t - e.last.t; if (age > 28) return; cx.globalAlpha = 0.6 * (1 - age / 28); cx.setLineDash([3, 3]); ring(sx(e.last.x), sy(e.last.y), 8 + age * 0.25 * cam.s * 0.6, C.red, 1.2, [3, 4]); dart(sx(e.last.x), sy(e.last.y), e.last.h, 7, 'rgba(240,86,95,.35)'); text('last seen ' + Math.round(age) + ' s ago', sx(e.last.x), sy(e.last.y) + 22, '#ff9aa0', 11, 'center'); cx.globalAlpha = 1;
+      }
+    });
+
+    // Our jets
+    S.flying(g, 'F').forEach(function (j) {
+      var x = sx(j.x), y = sy(j.y), r = 6 + jn * 8, on = sel.indexOf(j.id) >= 0; trail(j.trail, j.hp < 2 ? '#8b8f8c' : C.gold, 1.3 + jn, j);
+      if (jn > 0.3 && on) ring(x, y, r + 8, C.text, 2); if (j.evade) ring(x, y, r + 5 + 3 * Math.sin(now / 80), C.red, 2);
+      dart(x, y, j.h, r, '#fbeecb', C.ember);
+      if (jn > 0) { cx.globalAlpha = jn; text(j.call, x, y - r - 9, on ? C.text : C.gold, 14, 'center', true); if (cam.s > cam.fit * 4.2 || (on && sel.length === 1)) text(S.seen(g, j) ? j.act : j.act + ' (unseen)', x, y + r + 17, C.dim, 12, 'center'); var q = quotes[j.id]; if (q && now - q.t < 4200) bubble(q.s, x, y - r - 28); cx.globalAlpha = 1; }
+    });
+
+    // Squad icons when zoomed out
+    var placed = [];
+    if (jn < 1) parts().forEach(function (p) {
+      var mx = 0, my = 0; p.jets.forEach(function (j) { mx += j.x / p.jets.length; my += j.y / p.jets.length; }); var X = sx(mx), Y = Math.min(sy(my), Math.max(sy(my) - 70, Math.min.apply(null, p.jets.map(function (j) { return sy(j.y); })))) - 30, on = p.jets.some(function (j) { return sel.indexOf(j.id) >= 0; });
+      placed.forEach(function (q) { if (Math.abs(q.x - X) < 135 && Math.abs(q.y - Y) < 44) Y = q.y - 44; }); placed.push({ x: X, y: Y });
+      cx.globalAlpha = (1 - jn) * 0.5; cx.strokeStyle = C.gold; cx.lineWidth = 1; p.jets.forEach(function (j) { cx.beginPath(); cx.moveTo(X, Y + 12); cx.lineTo(sx(j.x), sy(j.y)); cx.stroke(); });
+      cx.globalAlpha = 1 - jn; var many = parts().length > 1, solo = many && p.jets.length === 1, s = solo ? GREEK[p.n] : 'LAST LIGHT' + (many ? ' ' + GREEK[p.n] : ''), n = solo ? p.jets[0].call : many ? p.jets.length + ' jets' : p.jets.length + '/4'; cx.font = '600 13px Bahnschrift, "Segoe UI", sans-serif'; var w = cx.measureText(s + '  ' + n).width + 20;
+      cx.fillStyle = on ? C.gold : '#1b323b'; cx.strokeStyle = on ? C.text : C.gold; cx.lineWidth = 1.5; cx.beginPath(); cx.rect(X - w / 2, Y - 12, w, 23); cx.fill(); cx.stroke(); cx.fillStyle = on ? '#1c1405' : C.text; cx.textAlign = 'center'; cx.fillText(s + '  ' + n, X, Y + 4);
+      var seen = S.partSeen(g, p.n); text(seen ? 'SEEN BY ENEMY' : 'UNSEEN', X, Y - 18, seen ? '#ff9aa0' : '#8fd3a4', 11, 'center', true); p.hx = X; p.hy = Y; p.hw = w; cx.globalAlpha = 1; hits.push(p);
+    });
+
+    var lockT = [];
+    // Lock frames: gold on enemies we have locked, red on our jets
+    E.forEach(function (e) {
+      if (!S.visible(g, e)) return; var n = 0, p = 0; S.flying(g, 'F').forEach(function (j) { if (j.locks[e.id] == null) return; p = Math.max(p, Math.min(1, (g.t - j.locks[e.id]) / T.lockTime)); if (S.locked(g, j, e)) n++; });
+      if (p > 0) lockFrame(sx(e.x), sy(e.y), 15 + jn * 6 + (1 - p) * 16, n ? C.gold : 'rgba(236,182,81,.5)', n ? 2 : 1.2); if (n && !lockT.some(function (q) { return Math.abs(q[0] - sx(e.x)) < 60 && Math.abs(q[1] - sy(e.y)) < 14; })) { lockT.push([sx(e.x), sy(e.y)]); } else n = 0; if (n) text(n > 1 ? 'LOCK x' + n : 'LOCK', sx(e.x) + 20 + jn * 6, sy(e.y) + 4, C.gold, 11, 'left', true);
+    });
+    S.flying(g, 'F').forEach(function (j) { if (j.lockedBy) lockFrame(sx(j.x), sy(j.y), 12 + jn * 10, C.red, 1.6); });
+
+    // Parachutes
+    g.chutes.forEach(function (c) {
+      var x = sx(c.x), y = sy(c.y), mine = c.side === 'F', r = mine ? 10 + jn * 5 : 5; if (c.state !== 'air') { if (mine) { cx.globalAlpha = 0.8; text(c.state === 'safe' ? c.call + ' rescued' : c.call + ' lost', x, y, c.state === 'safe' ? '#8fd3a4' : C.red, 14, 'center', true); cx.globalAlpha = 1; } return; }
+      var sw = Math.sin(now / 600) * 1.5; if (mine && c.hunter) ring(x, y, r + 14 + 4 * Math.sin(now / 110), C.red, 2.5); else if (mine) ring(x, y, r + 12, 'rgba(255,131,71,.7)', 1.5, [4, 4]);
+      cx.globalAlpha = mine ? 1 : 0.5; cx.fillStyle = mine ? '#fff6e2' : '#c9b9b4'; cx.strokeStyle = mine ? C.ember : '#7d6a6a'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y - r * 0.3, r, Math.PI, 0); cx.quadraticCurveTo(x, y - r * 0.75, x - r, y - r * 0.3); cx.fill(); cx.stroke();
+      cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x - r, y - r * 0.3); cx.lineTo(x + sw, y + r); cx.lineTo(x + r, y - r * 0.3); cx.stroke(); cx.fillStyle = mine ? C.ember : '#7d6a6a'; cx.beginPath(); cx.arc(x + sw, y + r, 2.6, 0, 7); cx.fill();
+      if (mine) { cx.strokeStyle = C.ember; cx.lineWidth = 3; cx.beginPath(); cx.arc(x, y, r + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * c.left / T.chuteTime); cx.stroke(); text(c.call + ', ' + Math.ceil(c.left) + ' s', x, y + r + 24, C.ember, 14, 'center', true); } cx.globalAlpha = 1;
+    });
+
+    g.booms.forEach(function (b, bi) {
+      var life = b.big ? 3 : 1.4, k = (g.t - b.t) / life; if (k > 1 || k < 0) return; var X = sx(b.x), Y = sy(b.y), z = 1 + jn * 0.7, i;
+      if (b.big) {
+        cx.globalAlpha = 0.4 * (1 - k); cx.fillStyle = '#5b5550'; for (i = 0; i < 5; i++) { var a1 = i * 1.26 + b.x, r1 = 15 * z * Math.sqrt(k); cx.beginPath(); cx.arc(X + Math.cos(a1) * r1, Y + Math.sin(a1) * r1 - 10 * k, (6 + 9 * k) * z, 0, 7); cx.fill(); }
+        if (k < 0.25) { cx.globalAlpha = 1 - k * 4; cx.fillStyle = '#fff3d0'; cx.beginPath(); cx.arc(X, Y, (8 + 60 * k) * z, 0, 7); cx.fill(); }
+        cx.globalAlpha = Math.max(0, 1 - k * 1.6); cx.strokeStyle = C.ember; cx.lineWidth = 2; cx.beginPath(); for (i = 0; i < 11; i++) { var a2 = i * 0.571 + b.y, r2 = (10 + (i % 3) * 7) * z * (0.4 + 2 * Math.sqrt(k)); cx.moveTo(X + Math.cos(a2) * r2 * 0.7, Y + Math.sin(a2) * r2 * 0.7); cx.lineTo(X + Math.cos(a2) * r2, Y + Math.sin(a2) * r2); } cx.stroke(); ring(X, Y, 62 * z * Math.sqrt(k), '#ffd9a0', 2 * (1 - k) + 0.3);
+      } else { cx.globalAlpha = 0.6 * (1 - k); cx.fillStyle = '#c9d3d0'; cx.beginPath(); cx.arc(X, Y, 3 + 9 * Math.sqrt(k), 0, 7); cx.fill(); }
+      cx.globalAlpha = 1;
+    });
+    pops = pops.filter(function (p) { return now - p.t < p.d; }); pops.forEach(function (p) { var k = (now - p.t) / p.d; cx.globalAlpha = Math.min(1, 2.5 * (1 - k)); text(p.s, sx(p.x), sy(p.y) - 26 - 20 * k, p.c, p.z, 'center', true); cx.globalAlpha = 1; });
+    marks = marks.filter(function (m) { return now - m.t < 700; }); marks.forEach(function (m) { var k = (now - m.t) / 700; cx.globalAlpha = 1 - k; ring(sx(m.x), sy(m.y), 22 - 16 * k, m.c, 2.5); cx.globalAlpha = 1; });
+
+    // Arrows at the edge for parachutes and the AWACS when they are off the screen
+    g.chutes.forEach(function (c) { if (c.side === 'F' && c.state === 'air') edge(c, c.hunter ? C.red : C.ember, c.call); }); if (jn > 0.5 && a.state === 'fly') edge(a, '#8fd3a4', 'AWACS');
+    if (box) { cx.fillStyle = 'rgba(236,182,81,.12)'; cx.strokeStyle = C.gold; cx.lineWidth = 1.5; cx.fillRect(box.x, box.y, box.w, box.h); cx.strokeRect(box.x, box.y, box.w, box.h); }
+    if (g.t - a.hitT < 0.7) { cx.fillStyle = 'rgba(240,86,95,' + 0.35 * (1 - (g.t - a.hitT) / 0.7) + ')'; cx.fillRect(0, 0, W, H); }
+  }
+  var radioLines = 8;
+  function lockFrame(x, y, r, col, w) { cx.strokeStyle = col; cx.lineWidth = w; var k = r * 0.45; cx.beginPath(); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c) { cx.moveTo(x + c[0] * r, y + c[1] * (r - k)); cx.lineTo(x + c[0] * r, y + c[1] * r); cx.lineTo(x + c[0] * (r - k), y + c[1] * r); }); cx.stroke(); }
+  function bubble(s, x, y) { cx.font = 'italic 13px "Segoe UI", sans-serif'; var w = cx.measureText(s).width + 14; cx.fillStyle = 'rgba(11,23,29,.88)'; cx.fillRect(x - w / 2, y - 15, w, 21); cx.fillStyle = C.text; cx.textAlign = 'center'; cx.fillText(s, x, y); }
+  function edge(p, col, label) {
+    var x = sx(p.x), y = sy(p.y), L = 265, Rr = W - 40, Tt = 70, B = H - 130; if (x > L - 30 && x < Rr && y > Tt - 20 && y < B + 20) return;
+    var a = Math.atan2(y - H / 2, x - W / 2), ex = clamp(x, L, Rr), ey = clamp(y, Tt, B); dart(ex, ey, a, 11, col); text(label, ex, ey + 25, col, 12, 'center', true);
+  }
+
+  /* ---------- finding what is under the mouse ---------- */
+  var hits = [];
+  function under(x, y) {
+    var best = null, bd = 1e9; function tryIt(kind, o, X, Y, r) { var d = Math.hypot(X - x, Y - y); if (d < r && d < bd) { bd = d; best = { kind: kind, o: o }; } }
+    g.chutes.forEach(function (c) { if (c.side === 'F' && c.state === 'air') tryIt('chute', c, sx(c.x), sy(c.y), 28); });
+    S.flying(g, 'E').forEach(function (e) { if (S.visible(g, e)) tryIt('enemy', e, sx(e.x), sy(e.y), 24); });
+    ours().forEach(function (j) { tryIt('jet', j, sx(j.x), sy(j.y), jetView() ? 28 : 15); });
+    if (g.awacs.state === 'fly') tryIt('awacs', g.awacs, sx(g.awacs.x), sy(g.awacs.y), 26);
+    if (!best && !jetView()) hits.forEach(function (p) { if (Math.abs(x - p.hx) < p.hw / 2 + 4 && Math.abs(y - p.hy) < 18) best = { kind: 'part', o: p }; });
+    return best;
+  }
+
+  /* ---------- giving orders ---------- */
+  function give(o) {
+    if (!sel.length || g.over || !running) return; if (sel[0] === 'awacs' && (o.type === 'attack' || o.type === 'cover' || o.type === 'return')) return hint('The AWACS has no weapons. Select your jets first.');
+    S.order(g, sel, o); var p = o.type === 'move' ? o : S.chuteOf(g, o.target) || S.find(g, o.target); if (p && p.x != null) marks.push({ x: p.x, y: p.y, t: performance.now(), c: o.type === 'attack' ? C.red : o.type === 'cover' ? C.ember : C.gold }); if (sel[0] !== 'awacs') first.f1 = first.f1 || o.type === 'move' || o.type === 'attack' || o.type === 'cover'; arm = null; beep(520, 0.06); refresh();
+  }
+  function orderAt(x, y, forced) {
+    if (!sel.length) return hint('First click a jet, your squad or the AWACS.'); var u = under(x, y);
+    if (u && u.kind === 'enemy' && forced !== 'move') return give({ type: 'attack', target: u.o.id }); if (u && u.kind === 'chute' && forced !== 'move') return give({ type: 'cover', target: u.o.id }); if (forced === 'attack') return hint('Click on an enemy jet.');
+    if (u && u.kind === 'awacs' && sel[0] !== 'awacs') return give({ type: 'return' }); give({ type: 'move', x: wx(x), y: wy(y) });
+  }
+  function select(ids, add) { if (add && sel[0] !== 'awacs') { ids.forEach(function (i) { var k = sel.indexOf(i); if (k >= 0 && sel.length > 1) sel.splice(k, 1); else if (k < 0) sel.push(i); }); } else sel = ids.slice(); arm = null; refresh(); }
+  function focusOn(p, zoom) { cam.x += (p.x - cam.x); cam.y += (p.y - cam.y); if (zoom) { cam.ts = Math.max(cam.ts, split() * 1.35); cam.ax = W / 2; cam.ay = H / 2; } }
+  function hint(s) { hints = [{ s: s, t: performance.now() }]; }
+  function setSpeed(v) { speed = v; if (v) lastSpeed = v; refresh(); }
+  function zoom(f, x, y) { cam.ts = clamp(cam.ts * f, cam.fit * 0.85, cam.fit * 9); cam.ax = x == null ? W / 2 : x; cam.ay = y == null ? H / 2 : y; }
+
+  /* ---------- panels ---------- */
+  function refresh() {
+    if (!g) return; sel = sel.filter(function (id) { if (id === 'awacs') return true; var j = S.find(g, id); return j && j.state === 'fly' && j.order.type !== 'home'; }); var a = g.awacs, i, h = '';
+    for (i = 0; i < T.awacsHull; i++) h += '<i class="' + (i < a.hull ? '' : 'off') + '"></i>'; html($('aw'), '<b class="nm">Protect the AWACS</b><br><span class="pips">' + h + '</span> <span style="font-size:12px;color:var(--dim)">' + (a.hull <= 0 ? 'destroyed' : a.hull === 1 ? 'next hit destroys it' : a.hull + ' more hits') + '</span>'); $('aw').classList.toggle('sel', sel[0] === 'awacs');
+    var now = performance.now(), box = $('cards'); if (!box.children.length) g.jets.forEach(function (j) { if (j.side === 'F') { var d = document.createElement('div'); d.className = 'card box'; d.dataset.sel = j.id; box.appendChild(d); } });
+    Array.prototype.forEach.call(box.children, function (d) {
+      var j = S.find(g, d.dataset.sel), q = quotes[j.id], fresh = q && now - q.t < 6500, tr = S.TRAITS[j.trait], c = S.chuteOf(g, j.id), m = '', act = j.act, multi = parts().length > 1;
+      for (i = 0; i < T.missiles; i++) m += '<i class="' + (i < j.msl ? '' : 'off') + '"></i>';
+      if (j.state === 'chute') act = c ? 'Under the parachute, ' + Math.ceil(c.left) + ' s' : ''; else if (j.state === 'rescued') act = 'Rescued'; else if (j.state === 'dead' || j.state === 'down') act = 'Lost'; else if (j.state === 'home') act = 'Flew home'; else if (j.lockedBy && !j.evade) act = 'An enemy has a lock! ' + act; else if (j.delay) act = 'Not listening! Order again to force it';
+      var up = j.state === 'fly'; html(d, '<div class="r"><span class="nm">' + j.call + (up && multi && j.part >= 0 ? ' <span style="color:var(--gold);font-weight:400">' + GREEK[j.part] + '</span>' : '') + '</span><span class="tr">' + tr.label + ', skill ' + j.skill + '</span></div><div class="note' + (fresh ? ' q' : '') + '">' + (fresh ? '\u201c' + q.s + '\u201d' : tr.note) + '</div><div class="act">' + act + '</div>' + (up ? '<div class="st"><span>Missiles <span class="pips">' + m + '</span></span><span>Flares <span class="pips fl">' + [1, 2].map(function (n) { return '<i' + (n > j.flares ? ' class="off"' : '') + '></i>'; }).join('') + '</span></span><span>Fuel <span class="bar"><i style="width:' + Math.round(j.fuel / 4) * 4 + '%;' + (j.fuel < 26 ? 'background:var(--ember)' : '') + '"></i></span></span></div>' : ''));
+      d.className = 'card box' + (sel.indexOf(j.id) >= 0 ? ' sel' : '') + (j.lockedBy && up ? ' lk' : '') + (j.evade && up || j.state === 'chute' || j.delay ? ' warn' : '') + (!up && j.state !== 'chute' ? ' gone' : '');
+    });
+    // Order bar
+    var js = sel.filter(function (x) { return x !== 'awacs'; }), who, sub = '', chute = g.chutes.some(function (c) { return c.side === 'F' && c.state === 'air'; }), all = ours();
+    if (!sel.length) html($('orders'), '<div class="t"><b>Nobody selected</b><span>Click your squad, a jet or the AWACS</span></div><div class="row"><button data-all="1">Select all jets<kbd>Q</kbd></button><button data-sel="awacs">Select the AWACS<kbd>E</kbd></button></div>');
+    else if (sel[0] === 'awacs') html($('orders'), '<div class="t"><b>AWACS</b><span>Slow and unarmed. Moving it moves your radar.</span></div><div class="row"><button data-arm="move" class="' + (arm === 'move' ? 'on' : '') + '">Move<kbd>M</kbd></button><button data-do="hold">Hold here<kbd>H</kbd></button><button data-all="1">Select all jets<kbd>Q</kbd></button></div><div class="lab">' + (arm ? 'Now click on the map.' : 'Right-click the map to move it.') + '</div>');
+    else {
+      if (js.length === all.length) who = 'Last Light, ' + (all.length === 1 ? S.find(g, js[0]).call : all.length + ' jets'); else if (js.length === 1) who = S.find(g, js[0]).call; else who = js.map(function (id) { return S.find(g, id).call; }).join(', ');
+      var st = {}; js.forEach(function (id) { st[S.find(g, id).stance] = 1; }); var ks = Object.keys(st), seen = js.some(function (id) { return S.seen(g, S.find(g, id)); }); sub = seen ? '<span style="color:#ff9aa0">The enemy sees them</span>' : '<span style="color:var(--good)">The enemy has not seen them</span>';
+      var groups = {}; js.forEach(function (id) { groups[S.find(g, id).part] = 1; }); var many = Object.keys(groups).length > 1, canSplit = many || S.partOf(g, S.find(g, js[0]).part).length > 1;
+      var splitBtn = canSplit ? '<button data-split="1" title="' + (many ? 'Make them one group' : 'Make two groups, so each can get its own orders') + '">' + (many ? 'Join' : 'Split') + '<kbd>X</kbd></button>' : '';
+      function b(k, l, key, armed) { return '<button ' + (armed ? 'data-arm' : 'data-do') + '="' + k + '" class="' + (arm === k ? 'on' : '') + '">' + l + '<kbd>' + key + '</kbd></button>'; }
+      html($('orders'), '<div class="t"><b>' + who + '</b>' + sub + '</div><div class="row">' + b('move', 'Move', 'M', 1) + b('attack', 'Attack', 'T', 1) + b('hold', 'Hold', 'H') + b('return', 'Return', 'R') + (chute ? '<button data-do="cover" class="hot">Cover<kbd>C</kbd></button>' : '') + splitBtn + (js.length < all.length ? '<button data-all="1">All jets<kbd>Q</kbd></button>' : '') + '</div><div class="row">' + Object.keys(STANCE).map(function (k, n) { return '<button data-stance="' + k + '" class="' + (st[k] ? 'on' : '') + '">' + STANCE[k][0] + '<kbd>' + (n + 1) + '</kbd></button>'; }).join('') + '</div><div class="lab">' + (arm === 'move' ? 'Now click where they should go.' : arm === 'attack' ? 'Now click on an enemy jet.' : ks.length === 1 ? STANCE[ks[0]][1] : 'These jets have different stances.') + '</div>');
+    }
+    // Stealth shot
+    var p = g.prompt, ask = $('ask'); ask.classList.toggle('hide', !p);
+    if (p) { var s = S.find(g, p.shooter), t = S.find(g, p.target); html(ask, '<h2>They have not seen us. Shoot?</h2><p>' + s.call + ' has a <span class="' + p.label + '">' + p.label.toUpperCase() + '</span> shot at ' + t.call + ', ' + Math.round(S.dist(s, t)) + ' km away. If you say yes, they shoot as soon as the missile locks. A missile can give away where we are. They ask this only once, then they follow their stance.</p><div class="btns"><button class="hot" data-ans="fire">Fire<kbd>F</kbd></button><button data-ans="hold">Not now<kbd>N</kbd></button><button data-look="' + s.id + '">Look</button></div>'); }
+    // Parachutes
+    var cb = $('chutes'), live = g.chutes.filter(function (c) { return c.side === 'F' && c.state === 'air'; }); while (cb.children.length > live.length) cb.lastChild.remove(); while (cb.children.length < live.length) { cb.appendChild(document.createElement('div')); }
+    $('right').classList.toggle('two', live.length > 1); var lines = live.length > 1 ? 3 : live.length ? 5 : 8; if (lines !== radioLines) { radioLines = lines; radioN = -1; }
+    live.forEach(function (c, n) {
+      var d = cb.children[n], hu = c.hunter && S.find(g, c.hunter), cov = all.filter(function (j) { return j.order.type === 'cover' && j.order.target === c.id; }), free = all.filter(function (j) { return cov.indexOf(j) < 0; });
+      d.className = 'box chute' + (hu ? ' hunt' : ''); html(d, '<h2><span>' + c.call + ' is under a parachute</span><span class="num">' + Math.ceil(c.left) + ' s</span></h2><div class="life"><i style="width:' + Math.round(100 * c.left / T.chuteTime) + '%"></i></div><p>' + (g.t - c.hitT < 3 ? '<b>They are shooting at ' + c.call + '!</b>' : hu && hu.tgt ? hu.call + ' is busy fighting ' + S.find(g, hu.tgt).call + '.' : hu ? '<b>' + hu.call + ' is coming to shoot, ' + Math.max(1, Math.round(S.dist(hu, c))) + ' km away.</b>' : 'The rescue boat needs this long to arrive.') + (cov.length ? ' On the way or covering: ' + cov.map(function (j) { return j.call; }).join(', ') + '.' : ' Nobody is covering.') + '</p><div class="btns">' + free.map(function (j) { return '<button class="' + (cov.length ? '' : 'hot') + '" data-send="' + j.id + '" data-to="' + c.id + '"><span>Send ' + j.call + '</span><span>' + Math.round(S.dist(j, c)) + ' km</span></button>'; }).join('') + '<button data-look="' + c.id + '">Look</button></div>');
+    });
+    // Radio
+    if (radioN !== g.radioN) { radioN = g.radioN; html($('radio'), g.radio.slice(-radioLines).map(function (r, n, L) { return '<div class="' + (r.kind === 'good' ? 'goodr' : r.kind) + (n < L.length - 3 ? ' old' : '') + '"><b>' + r.who + '</b> ' + r.text + '</div>'; }).join('')); }
+    // Clock and speed
+    $('clock').textContent = mmss(g.t); document.querySelectorAll('[data-speed]').forEach(function (b2) { b2.classList.toggle('on', +b2.dataset.speed === speed); });
+    var slow = $('slow'), sm = speed === 0 ? 'Paused. You can still give orders. Press Space to continue.' : p && askReal < 10 ? 'Slowed down while you decide' : ''; slow.classList.toggle('hide', !sm || !running); slow.textContent = sm; 
+    var fdone = first.f1 && first.f2 && first.f3; ['f1', 'f2', 'f3'].forEach(function (k) { $(k).classList.toggle('ok', !!first[k]); }); if (fdone && !first.t) first.t = now; $('first').classList.toggle('hide', !running || live.length > 0 || (first.t && now - first.t > 2500) || g.over);
+  }
+
+  /* ---------- things that happen in the battle ---------- */
+  function events() {
+    while (evN < g.events.length) {
+      var e = g.events[evN++];
+      var now = performance.now(), ours1 = e.side === 'F';
+      if (e.type === 'eject') { beep(330, 0.25, 3); if (speed > 1) setSpeed(1); }
+      else if (e.type === 'down') { boom(true); shake = Math.max(shake, 5); var dj = S.find(g, e.id); pops.push({ s: dj.call + (ours1 ? ' is hit!' : ' down'), x: e.x, y: e.y, t: now, d: 2600, c: ours1 ? '#ff9aa0' : C.gold, z: 17 }); }
+      else if (e.type === 'miss') { noise(500, 90, 0.35, 0.1); var tj = S.find(g, e.at); if (!tj.isAwacs) pops.push({ s: ours1 ? (e.fooled ? 'flares fooled it' : 'missed') : tj.call + (e.fooled ? ' fooled it with flares' : ' dodged it'), x: e.x, y: e.y, t: now, d: 1500, c: C.dim, z: 12 }); }
+      else if (e.type === 'launch') { if (e.at !== 'awacs') noise(ours1 ? 700 : 450, ours1 ? 2600 : 1500, 0.55, ours1 ? 0.16 : 0.12, 1.2); }
+      else if (e.type === 'locked') { if (now - (events.lk || 0) > 2500) { events.lk = now; beep(990, 0.06, 2, 0.04, 'square'); } }
+      else if (e.type === 'flare') { noise(3200, 1200, 0.35, 0.07, 1); }
+      else if (e.type === 'gun') { for (var gi = 0; gi < 6; gi++) setTimeout(function () { noise(1500, 400, 0.05, 0.16); }, gi * 65); }
+      else if (e.type === 'hurt') { pops.push({ s: S.find(g, e.id).call + ' is damaged', x: e.x, y: e.y, t: now, d: 1800, c: ours1 ? '#ff9aa0' : C.gold, z: 13 }); }
+      else if (e.type === 'hunt') beep(250, 0.18, 2);
+      else if (e.type === 'chuteShot') noise(1800, 700, 0.5, 0.12, 2);
+      else if (e.type === 'prompt') { askReal = 0; beep(740, 0.1, 2); }
+      else if (e.type === 'awacsLaunch') { beep(210, 0.3, 2, 0.1); if (speed > 1) setSpeed(1); }
+      else if (e.type === 'incoming') beep(880, 0.05, 3);
+      else if (e.type === 'contact' && e.first) { beep(600, 0.12); if (speed > 2) setSpeed(2); }
+      else if (e.type === 'awacsHit') { boom(true); shake = 14; }
+      else if (e.type === 'over') overT = now;
+    }
+    for (var i = Math.max(0, g.radio.length - (g.radioN - (events.r || 0))); i < g.radio.length; i++) { var r = g.radio[i]; g.jets.forEach(function (j) { if (j.call === r.who) quotes[j.id] = { s: r.text, t: performance.now() }; }); } events.r = g.radioN;
+  }
+
+  /* ---------- start and end screens ---------- */
+  var KEYS = '<div class="k"><b>Right-click the map</b><span>Send the selected jets there</span><b>Right-click an enemy</b><span>Attack it</span><b>Right-click a parachute</b><span>Protect that pilot</span><b>Left-click</b><span>Select your squad, a jet or the AWACS</span><b>Click and drag</b><span>Draw a box to select some of your jets</span><b>W A S D</b><span>Move the map. Dragging with the right button works too</span><b>Mouse wheel</b><span>Zoom</span><b>Split button</b><span>Make two groups, so each can get its own orders</span><b>Space</b><span>Pause. You can give orders while paused</span></div>';
+  function toggle() { return '<label><input type="checkbox" id="hunt" ' + (huntSetting ? 'checked' : '') + '> Enemies may shoot at pilots under a parachute</label>'; }
+  function startScreen() {
+    $('over').innerHTML = '<div class="sheet"><h1>Keep the AWACS alive</h1><p>You are <b>Ember</b>, commander on board an AWACS, a slow radar plane without weapons. Four enemy jets are coming to shoot it down.</p><p>Your squad, <b>Last Light</b>, has four pilots. They fly by themselves. You decide where they go, whom they attack and how much risk they take. If you do nothing, you will probably lose.</p><p><b>You win</b> when every enemy is shot down or has fled. Jets can be replaced. Pilots cannot.</p>' + KEYS + toggle() + '<button class="go hot" id="go">Start</button></div>'; $('over').classList.remove('hide'); $('go').focus();
+    $('go').onclick = function () { huntSetting = $('hunt').checked; newGame(); };
+  }
+  function helpScreen() {
+    if (!running || g.over) return; var was = speed; setSpeed(0); $('over').innerHTML = '<div class="sheet"><h1>How to command</h1>' + KEYS + '<p><b>Unseen</b> jets can surprise the enemy, and a surprise shot is much harder to dodge. The red shape around an enemy is its radar: far in front, shorter to the sides and behind. Come from the side to stay unseen. The golden arc in front of your jets is their missile range. An enemy inside it for one second gets a golden frame: locked. A jet flying away must be closer, because the missile has to catch it.</p><p><b>Flares and guns.</b> Every jet, theirs too, carries two bursts of flares. Pilots drop them by themselves when a missile is close. A missile flies to the hottest thing in front of it, so flares work badly when it comes from behind. A pilot who did not see the shot coming has no time for flares: that is why the surprise shot is worth so much. In close fights pilots mix guns and missiles: a damaged jet trails grey smoke.</p><p><b>Stances.</b> On Engage and All-out your pilots shoot as soon as they lock. On Defend and Hold fire an unseen squad asks you once whether to take the surprise shot.</p><p><b>Pilots have a character.</b> Sometimes one delays an order. Give it again to force it.</p><button class="go hot" id="go">Back to the battle</button></div>'; $('over').classList.remove('hide'); $('go').focus(); $('go').onclick = function () { $('over').classList.add('hide'); setSpeed(was); };
+  }
+  var FATE = { flying: 'Still flying. Coming home.', home: 'Flew home, out of fuel.', rescued: 'Shot down, then rescued from the sea.', killed: 'Killed when the jet was hit.', chute: 'Killed under the parachute.', missing: 'Left in the sea. No one was there to send a boat.', alone: 'Alive, but with no AWACS to guide them.' };
+  function endScreen() {
+    var win = g.over === 'win', F = g.jets.filter(function (j) { return j.side === 'F'; }), dead = F.filter(function (j) { return j.fate === 'killed' || j.fate === 'chute' || j.fate === 'missing'; }).length;
+    $('over').innerHTML = '<div class="sheet"><h1 style="color:' + (win ? 'var(--gold)' : 'var(--red)') + '">' + (win ? 'The AWACS survived' : 'The AWACS is lost') + '</h1><p>' + (win ? (dead ? 'You won the battle. Not everyone is coming back.' : 'You won, and every pilot is alive.') : 'You were on board, Ember. The battle ends here.') + '</p><table>' + F.map(function (j) { return '<tr><td><b class="nm">' + j.call + '</b><br><span style="color:var(--dim)">' + j.name + ', ' + S.TRAITS[j.trait].label.toLowerCase() + '</span></td><td style="color:' + (j.fate === 'killed' || j.fate === 'chute' || j.fate === 'missing' ? '#ff9aa0' : 'var(--text)') + '">' + (FATE[j.fate] || '') + '</td><td>' + (j.kills ? j.kills + ' shot down' : '') + '</td></tr>'; }).join('') + '</table><p style="color:var(--dim)">Enemy jets: ' + g.eLost + ' shot down, ' + g.eGone + ' fled. Battle time ' + mmss(overAt) + '. You gave ' + g.orders + ' orders.</p>' + toggle() + '<button class="go hot" id="go">Play again</button></div>'; $('over').classList.remove('hide'); $('go').focus();
+    $('go').onclick = function () { huntSetting = $('hunt').checked; newGame(); };
+  }
+  var overAt = 0, shown = false;
+  var played = 0;
+  function newGame(seed) { g = S.create({ seed: seed, chuteHunt: huntSetting, plan: played++ ? null : 'lure' }); evN = 0; events.r = 0; radioN = -1; quotes = {}; marks = []; pops = []; shake = 0; hints = []; askReal = 0; shown = false; sel = ours().map(function (j) { return j.id; }); arm = null; $('cards').innerHTML = ''; $('over').classList.add('hide'); running = true; speed = lastSpeed = 1; view(); refresh(); window.game = g; }
+  function view() { cam.fit = Math.min(W / 114, H / 92); cam.x = 4; cam.y = 0; cam.s = cam.ts = cam.fit * 1.02; cam.ax = W / 2; cam.ay = H / 2; }
+
+  /* ---------- mouse and keys ---------- */
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  // Left button: click selects, drag draws a selection box. Right button: click gives an order, drag moves the map (so does the middle button).
+  cv.addEventListener('mousedown', function (e) { if (!g) return; drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, b: e.button }; if (e.button !== 0) e.preventDefault(); });
+  window.addEventListener('mousemove', function (e) {
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = e.target === cv; if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true; if (!drag.moved) return;
+    if (drag.b === 0) { if (running && !g.over && !arm) box = { x: Math.min(drag.x, e.clientX), y: Math.min(drag.y, e.clientY), w: Math.abs(dx), h: Math.abs(dy) }; }
+    else { cam.x = drag.cx - dx / cam.s; cam.y = drag.cy - dy / cam.s; keepOnMap(); cv.classList.add('drag'); }
+  });
+  function keepOnMap() { cam.x = clamp(cam.x, T.map.x0 - 15, T.map.x1 + 15); cam.y = clamp(cam.y, T.map.y0 - 12, T.map.y1 + 12); }
+  function boxSelect(b, add) {
+    function inside(o) { var x = sx(o.x), y = sy(o.y); return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+    var got = ours().filter(inside).map(function (j) { return j.id; });
+    if (got.length) { if (add && sel[0] !== 'awacs') got = sel.concat(got.filter(function (i) { return sel.indexOf(i) < 0; })); first.f3 = true; select(got); }
+    else if (g.awacs.state === 'fly' && inside(g.awacs)) select(['awacs']); else hint('No jets inside that box.');
+  }
+  window.addEventListener('mouseup', function (e) {
+    cv.classList.remove('drag'); var d = drag, bx = box; if (d && d.b !== e.button) return; drag = null; box = null; if (!d || !running || g.over) return;
+    if (bx) return boxSelect(bx, e.shiftKey); if (e.target !== cv || (d.moved && !arm)) return;
+    if (d.b === 2) return orderAt(e.clientX, e.clientY); if (d.b !== 0) return;
+    if (arm) return orderAt(e.clientX, e.clientY, arm); var u = under(e.clientX, e.clientY);
+    if (!u) { if (sel.length) hint('Right-click to send them there.'); return; }
+    if (u.kind === 'awacs') select(['awacs']); else if (u.kind === 'part') select(u.o.jets.map(function (j) { return j.id; }), e.shiftKey); else if (u.kind === 'jet') { if (jetView()) { select([u.o.id], e.shiftKey); first.f3 = true; } else select(S.partOf(g, u.o.part).map(function (j) { return j.id; }), e.shiftKey); } else hint(u.kind === 'enemy' ? 'Right-click to attack ' + u.o.call + '.' : 'Right-click to protect ' + u.o.call + '.');
+  });
+  cv.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0022), e.clientX, e.clientY); }, { passive: false });
+  function press(e) {
+    if (e.type === 'mousedown' ? e.button !== 0 : e.detail !== 0) return; // mouse: on press. keyboard: the click event
+    var b = e.target.closest('[data-sel],[data-all],[data-arm],[data-do],[data-split],[data-stance],[data-ans],[data-look],[data-send],[data-speed]'); if (!b || !g) return; var d = b.dataset; if (e.type === 'mousedown') e.preventDefault();
+    if (d.speed != null) return setSpeed(+d.speed); if (!running) return;
+    if (d.look) { var p = S.chuteOf(g, d.look) || S.find(g, d.look); if (p) focusOn(p, true); }
+    else if (d.send) { S.stance(g, S.find(g, d.send).stance === 'hold' ? [d.send] : [], 'engage'); S.order(g, [d.send], { type: 'cover', target: d.to }); beep(520, 0.06); sel = [d.send]; refresh(); }
+    else if (d.ans) { S.answer(g, d.ans); refresh(); }
+    else if (d.stance) doStance(d.stance);
+    else if (d.arm) { arm = arm === d.arm ? null : d.arm; refresh(); }
+    else if (d.split) doSplit();
+    else if (d.do) doOrder(d.do);
+    else if (d.all) select(ours().map(function (j) { return j.id; }));
+    else if (d.sel) { if (d.sel === 'awacs') return select(['awacs']); var j = S.find(g, d.sel); if (j.state === 'fly') { select([j.id], e.shiftKey); first.f3 = true; } else { var c = S.chuteOf(g, j.id); if (c) focusOn(c); } }
+  }
+  document.addEventListener('mousedown', press); document.addEventListener('click', press);
+  function doSplit() { var js = sel.filter(function (x) { return x !== 'awacs'; }); if (!js.length || (js.length === 1 && S.partOf(g, S.find(g, js[0]).part).length === 1)) return hint('Select two or more jets to split them.'); sel = S.split(g, js); arm = null; first.f3 = true; beep(480, 0.05); refresh(); }
+  function doStance(s) { var js = sel.filter(function (x) { return x !== 'awacs'; }); if (!js.length) return; S.stance(g, js, s); first.f2 = true; beep(480, 0.05); refresh(); }
+  function doOrder(k) { if (k === 'cover') { var js = sel.map(function (i) { return S.find(g, i); }), best = null; g.chutes.forEach(function (c) { if (c.side === 'F' && c.state === 'air' && js[0] && (!best || S.dist(js[0], c) < S.dist(js[0], best))) best = c; }); if (best) give({ type: 'cover', target: best.id }); } else give({ type: k }); }
+  var PAN = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] };
+  window.addEventListener('keydown', function (e) {
+    if (!g || !running || !$('over').classList.contains('hide')) return; if (e.ctrlKey || e.metaKey || e.altKey) return; var k = e.key.toLowerCase(), n = '1234'.indexOf(k);
+    if (PAN[k]) { held[k] = true; e.preventDefault(); return; }
+    if (k === ' ') { e.preventDefault(); if (!e.repeat) setSpeed(speed ? 0 : lastSpeed); } else if (k === 'escape') { arm = null; refresh(); } else if (n >= 0 && k.length === 1) doStance(Object.keys(STANCE)[n]);
+    else if (k === 'q') select(ours().map(function (j) { return j.id; })); else if (k === 'e') select(['awacs']); else if (k === 'x') doSplit(); else if (k === 'm' || k === 't') { if (sel.length && !(sel[0] === 'awacs' && k === 't')) { arm = k === 'm' ? 'move' : 'attack'; refresh(); } } else if (k === 'h') doOrder('hold'); else if (k === 'r') doOrder('return'); else if (k === 'c') doOrder('cover');
+    else if (g.prompt && (k === 'f' || k === 'n')) { S.answer(g, { f: 'fire', n: 'hold' }[k]); refresh(); } else if (k === '+' || k === '=') zoom(1.35); else if (k === '-') zoom(1 / 1.35);
+  });
+  window.addEventListener('keyup', function (e) { delete held[e.key.toLowerCase()]; }); window.addEventListener('blur', function () { held = {}; drag = null; box = null; });
+  $('zin').onclick = function () { zoom(1.5); }; $('zout').onclick = function () { zoom(1 / 1.5); }; $('help').onclick = helpScreen; $('snd').onclick = function () { sound = !sound; this.textContent = sound ? 'Sound on' : 'Sound off'; };
+  function resize() { DPR = window.devicePixelRatio || 1; W = window.innerWidth; H = window.innerHeight; cv.width = W * DPR; cv.height = H * DPR; var f = Math.min(W / 114, H / 92), k = f / cam.fit; cam.fit = f; cam.s *= k; cam.ts *= k; }
+  window.addEventListener('resize', resize);
+
+  function tip(now) {
+    var t = $('tip'), s = ''; if (hints.length && now - hints[0].t < 2600) s = hints[0].s;
+    else if (mouse.over && !drag && running && !g.over) { var u = under(mouse.x, mouse.y), js = sel.filter(function (x) { return x !== 'awacs'; }).map(function (i) { return S.find(g, i); }); if (u && u.kind === 'enemy' && js.length) { var b = null, q = -1; js.forEach(function (j) { var k = S.quality(g, j, u.o); if (k > q) { q = k; b = j; } }); s = 'Right-click to attack. ' + (!b.msl ? 'No missiles left, ' : S.dist(b, u.o) > S.lockReach(b, u.o) ? 'Out of missile range (' + Math.round(S.lockReach(b, u.o)) + ' km), ' : 'Best shot now: <span class="' + S.qLabel(q) + '">' + S.qLabel(q) + '</span>, ') + Math.round(S.dist(b, u.o)) + ' km from ' + b.call; } else if (u && u.kind === 'chute' && js.length) s = 'Right-click to protect ' + u.o.call; }
+    t.classList.toggle('hide', !s); if (s) { html(t, s); t.style.left = Math.min(W - 330, mouse.x + 16) + 'px'; t.style.top = Math.min(H - 40, mouse.y + 18) + 'px'; } cv.classList.toggle('aim', !!arm);
+  }
+
+  /* ---------- the main loop ---------- */
+  var prev = 0, acc = 0;
+  function tick(real) { // real seconds
+    if (running && !($('over').classList.contains('hide') === false && !g.over)) {
+      if (g.prompt) askReal += real; var sp = g.over ? 0.6 : speed; if (g.prompt && askReal < 10 && sp > 0.25) sp = 0.25;
+      acc += real * sp; var n = 0; while (acc > 1 / 30 && n++ < 40) { S.step(g, 1 / 30); acc -= 1 / 30; if (g.over && !overAt0) { overAt0 = true; overAt = g.t; } } if (n >= 40) acc = 0; events();
+      if (!g.over) overAt0 = false;
+    }
+  }
+  var overAt0 = false;
+  function frame(now) {
+    requestAnimationFrame(frame); // asked for first, so one drawing error can never freeze the battle
+    var real = Math.min(0.1, (now - prev) / 1000 || 0); prev = now; tick(real);
+    if (Math.abs(cam.ts - cam.s) > 0.001) { var ox = wx(cam.ax), oy = wy(cam.ay); cam.s += (cam.ts - cam.s) * Math.min(1, real * 9); cam.x += ox - wx(cam.ax); cam.y += oy - wy(cam.ay); }
+    for (var k in held) if (PAN[k]) { cam.x += PAN[k][0] * real * 750 / cam.s; cam.y += PAN[k][1] * real * 750 / cam.s; keepOnMap(); }
+    shake *= Math.pow(0.02, real); hits = []; draw(now); tip(now); if (now - uiT > 120) { uiT = now; refresh(); }
+    if (g.over && !shown && now - overT > 2200) { shown = true; endScreen(); }
+  }
+  resize(); g = S.create({ seed: 7 }); sel = []; view(); refresh(); startScreen(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
