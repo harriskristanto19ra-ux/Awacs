@@ -1,6 +1,6 @@
 # Last Light 3D
 
-Browser prototype of the AWACS commander game, version 8. Open `index.html` in Chrome or Edge, with a mouse. No install needed.
+Browser prototype of the AWACS commander game, version 9. Open `index.html` in Chrome or Edge, with a mouse. No install needed.
 
 ## Files
 
@@ -65,18 +65,27 @@ C                     cover: the nearest parachute, or click the jet to protect
 IF IT IS SLOW
 Click "Graphics: high" to switch to low. The game also does this by itself.
 
-NEW IN VERSION 8
+NEW IN VERSION 9
+- Once a squad has split up for a fight, it stays split while there is still
+  an enemy on the radar of one of its jets (20 km, 9 km on weapons hold).
+  When the radar is clean they form up again
+- Zoomed out, a formation is one jet. Zoom in and it opens up. Clicking the
+  one jet selects the whole squad. Enemy pairs too: "Bandit 1 + 2"
+- 30% more fuel for every jet, theirs too
+- Nobody holds a shot because a friend is in the way any more
+- The normal enemy level is 8 again
+
+FROM VERSION 8
 - Every pilot has his own place in the formation and keeps it for good, at
   every zoom level, in turns, and after a split
 - They fly to the enemy in formation and break when the fight starts: an enemy
-  within 13 km (5 km on weapons hold), a missile, or a dogfight. Five seconds
-  after the fight they form up again
+  within 13 km (5 km on weapons hold), a missile, or a dogfight.
 - The leader turns gently and slows down for whoever is behind
 - Enemies use the gun on the AWACS. When their Fox 3s are gone they come in
   close. One good pass costs about one of its three hits. A jet that attacks
   them can pull them away
 - The AWACS has 4 bursts of flares, it was 2
-- The normal enemy level is 7, it was 8. All jets carry 2 Fox 3 and 2 Fox 2
+- All jets carry 2 Fox 3 and 2 Fox 2
 
 FROM VERSION 7
 - Pilot levels 1 to 10 are real now. Set the level of the enemies and of each
@@ -107,7 +116,7 @@ FROM VERSION 6
   across its path and dropping chaff
 - A Fox 2 gives the target no radar warning. Flares beat it, best from ahead
 - Before every shot the pilot works out if the missile would really get there,
-  counts the flares the target has left, and looks if a friend is in the way.
+  and counts the flares the target has left.
   No good shot, no missile. One early Fox 3 from far away is allowed, to put
   the enemy on the defensive
 - On the enemy's six they switch to guns and keep their missiles

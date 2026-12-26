@@ -169,14 +169,18 @@ function fan(id, color, fill, line, parts) { // parts: [radius, from, to]
 }
 
 const spr = new Map();
-/* Seen from far away, jets in formation would be one blob. Then the whole formation is drawn bigger: the same shape, the same places, only more space.
-   Close up everybody is drawn exactly where he is. Nobody ever changes places because of the zoom. */
+/* Zoomed out, a formation is drawn as one jet: the leader. Zoom in and it opens up into the single jets, always in the same shape and the same places.
+   A little further in everybody is drawn exactly where he is. */
+let one = false;
 function spread(g, S, L, dt, cam) {
-  const px = 40 + 46 * clamp((cam.s / cam.fit - 1.3) / 0.8, 0, 1);
+  const px = 40 + 46 * clamp((cam.s / cam.fit - 1.3) / 0.8, 0, 1); one = !cam.cine && cam.s < cam.fit * 2.1;
   g.jets.forEach(j => {
-    let o = spr.get(j.id); if (!o || o.g !== g) spr.set(j.id, o = { g, x: 0, y: 0 }); let tx = 0, ty = 0;
-    if (j.state === 'fly' && j.form && g.t - j.formT < 0.6 && !cam.cine) { const l = S.find(g, j.form); if (l && l.state === 'fly') { const k = Math.max(0, px / cam.s / (j.formGap * 1.2) - 1), f = S.formOffset(j, l); tx = f[0] * k; ty = f[1] * k; } }
-    const q = Math.min(1, dt * (tx || ty ? 6 : 1.6)); o.x += (tx - o.x) * q; o.y += (ty - o.y) * q; if (cam.cine) o.x = o.y = 0;
+    let o = spr.get(j.id); if (!o || o.g !== g) spr.set(j.id, o = { g, x: 0, y: 0, hide: false }); let tx = 0, ty = 0; const l = cam.cine ? null : S.merged(g, j); o.hide = false;
+    if (l) {
+      if (one && (j.side === 'F' || S.visible(g, l))) { tx = l.x - j.x; ty = l.y - j.y; o.hide = Math.hypot(tx - o.x, ty - o.y) * cam.s < 7; }
+      else { const k = Math.max(0, px / cam.s / (j.formGap * 1.2) - 1), f = S.formOffset(j, l); tx = f[0] * k; ty = f[1] * k; }
+    }
+    const q = Math.min(1, dt * (l ? 7 : 1.6)); o.x += (tx - o.x) * q; o.y += (ty - o.y) * q; if (cam.cine) o.x = o.y = 0;
   });
 }
 
@@ -188,7 +192,7 @@ export function frame(g, S, acc, dt, cam, sel) {
   spread(g, S, L, dt, cam);
   // jets
   g.jets.forEach((j, n) => {
-    let a = actors.get(j.id); const vis = j.state === 'fly' && (j.side === 'F' || S.visible(g, j)); if (!a) { if (j.state !== 'fly') return; a = newJet(j); actors.set(j.id, a); a.st = 'fly'; }
+    let a = actors.get(j.id); const vis = j.state === 'fly' && (j.side === 'F' || S.visible(g, j)) && !(spr.get(j.id) || 0).hide; if (!a) { if (j.state !== 'fly') return; a = newJet(j); actors.set(j.id, a); a.st = 'fly'; }
     if (a.st === 'fly' && j.state !== 'fly') { a.st = j.state; if (j.state !== 'home' && j.state !== 'left') { wrecks.push({ o: a.o, a, x: j.x, y: a.alt, z: j.y, vx: j.f[0] * j.v * 0.7, vz: j.f[1] * j.v * 0.7, vy: j.f[2] * j.v * 0.7, w: (r() - 0.5) * 5, t: time, k: L / a.info.len }); a.flames.concat(a.gl).forEach(f => f.visible = false); } else a.o.visible = false; a.trail.pts = []; a.vap.forEach(v => v.pts = []); a.trail.draw(null, 1, 0); a.vap.forEach(v => v.draw(null, 1, 0)); return; }
     if (j.state !== 'fly') return;
     // everything here comes from the real flight in the rules: f = where it flies, l = where its roof points, n = g
@@ -239,10 +243,10 @@ export function frame(g, S, acc, dt, cam, sel) {
   if (g.awacs.state === 'fly' && fade > 0.02) { let s = fan('aw', 0xecb651, 0.03 * fade, 0.45 * fade, [[T.awacsRadar, 0, PI * 2]]); s.position.set(g.awacs.x, ALT, g.awacs.y); s = fan('awl', 0xecb651, 0.0, 0.22 * fade, [[T.awacsRadarLow, 0, PI * 2]]); s.position.set(g.awacs.x, ALT, g.awacs.y); }
   const mine = sel.map(i => S.find(g, i)).filter(j => j && !j.isAwacs && j.state === 'fly'), hid = mine.some(j => !S.seen(g, j));
   if (fade > 0.02) { const quiet = mine.length && mine.every(j => j.stance === 'hold'), la = T.lockAngle * PI / 180; // radar off: they must come much closer to see us
-    S.flying(g, 'E').forEach(e => { if (!S.visible(g, e) || e.gone) return; let s = fan((quiet ? 'h' : 'e') + e.id, 0xf0565f, (hid ? 0.05 : 0.02) * fade, (hid ? 0.4 : 0.2) * fade, [[quiet ? T.jetRadarOff : T.enemyRadar, 0, PI * 2]]); s.position.set(e.x, ALT, e.y);
+    S.flying(g, 'E').forEach(e => { if (!S.visible(g, e) || e.gone || (spr.get(e.id) || 0).hide) return; let s = fan((quiet ? 'h' : 'e') + e.id, 0xf0565f, (hid ? 0.05 : 0.02) * fade, (hid ? 0.4 : 0.2) * fade, [[quiet ? T.jetRadarOff : T.enemyRadar, 0, PI * 2]]); s.position.set(e.x, ALT, e.y);
       if (e.f3 > 0) { s = fan('k' + e.id, 0xf0565f, 0.035 * fade, 0.4 * fade, [[0.01, 0, 0.01], [T.lockRange, -la, la]]); s.position.set(e.x, ALT, e.y); s.rotation.y = -e.h; } });
-    S.flying(g, 'F').forEach(j => { const on = sel.includes(j.id), ra = T.jetRadarAngle * PI / 180, off = j.stance === 'hold', s = fan((off ? 'q' : 'r') + j.id, 0x7fd6c0, (on ? 0.020 : 0.008) * fade, (on ? 0.32 : 0.14) * fade, T.jetRadarAngle >= 180 ? [[S.jetEyes(j), 0, PI * 2]] : [[0.01, 0, 0.01], [S.jetEyes(j), -ra, ra]]); s.position.set(j.x, ALT, j.y); s.rotation.y = -j.h; }); // the radar of our own jets
-    const l2 = T.fox2Angle * PI / 180; mine.forEach(j => { if (j.f2 > 0 && mine.length === 1) { const q = fan('g' + j.id, 0xff9650, 0.05 * fade, 0.55 * fade, [[0.01, 0, 0.01], [T.fox2Range, -l2, l2]]); q.position.set(j.x, ALT, j.y); q.rotation.y = -j.h; }
+    S.flying(g, 'F').forEach(j => { if ((spr.get(j.id) || 0).hide) return; const on = sel.includes(j.id), ra = T.jetRadarAngle * PI / 180, off = j.stance === 'hold', s = fan((off ? 'q' : 'r') + j.id, 0x7fd6c0, (on ? 0.020 : 0.008) * fade, (on ? 0.32 : 0.14) * fade, T.jetRadarAngle >= 180 ? [[S.jetEyes(j), 0, PI * 2]] : [[0.01, 0, 0.01], [S.jetEyes(j), -ra, ra]]); s.position.set(j.x, ALT, j.y); s.rotation.y = -j.h; }); // the radar of our own jets
+    const l2 = T.fox2Angle * PI / 180; mine.forEach(j => { if ((spr.get(j.id) || 0).hide) return; if (j.f2 > 0 && mine.length === 1) { const q = fan('g' + j.id, 0xff9650, 0.05 * fade, 0.55 * fade, [[0.01, 0, 0.01], [T.fox2Range, -l2, l2]]); q.position.set(j.x, ALT, j.y); q.rotation.y = -j.h; }
       if (j.f3 <= 0) return; const s = fan('f' + j.id, 0xecb651, 0.028 * fade, 0.45 * fade, [[0.01, 0, 0.01], [T.lockRange, -la, la]]); s.position.set(j.x, ALT, j.y); s.rotation.y = -j.h; }); }
   for (const k in shapes) shapes[k].visible = shapes[k].used;
 

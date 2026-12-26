@@ -6,6 +6,8 @@
   function split() { return cam.fit * 2.1; }                                   // zoom level where icons become jets
   function jetness() { return cam.cine ? 1 : clamp((cam.s / split() - 0.94) / 0.12, 0, 1); } // 0 = squad icons, 1 = single jets
   function jetView() { return cam.s >= split(); }
+  function hidden(e) { var L = S.merged(g, e); return L && S.visible(g, L) && S.visible(g, e); }
+  function groupName(e) { return jetView() ? e.call : [e].concat(S.flying(g, 'E').filter(function (f) { return S.merged(g, f) === e && S.visible(g, f); })).map(function (f, i) { return i ? f.call.replace('Bandit ', '') : f.call; }).join(' + '); }
 /*DRAW*/
   function text(s, x, y, col, size, al, bold) { cx.font = (bold ? '600 ' : '') + (size || 12) + 'px Bahnschrift, "Segoe UI", sans-serif'; cx.textAlign = al || 'left'; cx.lineWidth = 3; cx.strokeStyle = 'rgba(8,18,24,.8)'; cx.lineJoin = 'round'; cx.strokeText(s, x, y); cx.fillStyle = col; cx.fillText(s, x, y); }
   function ring(x, y, r, col, w, dash) { cx.strokeStyle = col; cx.lineWidth = w || 1; cx.setLineDash(dash || []); cx.beginPath(); cx.arc(x, y, Math.max(0, r), 0, 7); cx.stroke(); cx.setLineDash([]); }
@@ -40,7 +42,8 @@
     // Enemies we see, and ghosts of the ones we lost
     g.jets.forEach(function (e) {
       if (e.side !== 'E' || !e.last || e.state === 'down') return; var vis = S.visible(g, e) && e.state === 'fly';
-      if (vis) { var p = at(e); if (cam.cine && p.x > -999) { var cq = S.find(g, cam.cine.id); if (cq && cq.tgt === e.id) { lockFrame(p.x, p.y, Math.max(12, 9.5 * H / 0.77 / 1000 / p.z), 'rgba(240,86,95,.9)', 1.4); text((S.dist(cq, e) * 1000 / 10 | 0) * 10 + ' m', p.x + 20, p.y + 4, '#ff9aa0', 12); } } cx.globalAlpha = e.gone ? 0.6 : 1; text(near > 0.25 || cam.cine ? e.call + ', level ' + e.skill : e.call, p.x, p.y - R0 * 0.8 - 8, '#ff9aa0', 12, 'center', true); var yy = p.y + R0 * 0.8 + 16;
+      if (vis && !cam.cine && !jetView() && hidden(e)) return;
+      if (vis) { var p = at(e); if (cam.cine && p.x > -999) { var cq = S.find(g, cam.cine.id); if (cq && cq.tgt === e.id) { lockFrame(p.x, p.y, Math.max(12, 9.5 * H / 0.77 / 1000 / p.z), 'rgba(240,86,95,.9)', 1.4); text((S.dist(cq, e) * 1000 / 10 | 0) * 10 + ' m', p.x + 20, p.y + 4, '#ff9aa0', 12); } } cx.globalAlpha = e.gone ? 0.6 : 1; text(near > 0.25 || cam.cine ? e.call + ', level ' + e.skill : groupName(e), p.x, p.y - R0 * 0.8 - 8, '#ff9aa0', 12, 'center', true); var yy = p.y + R0 * 0.8 + 16;
         if (e.gone) text('leaving', p.x, yy, C.dim, 11, 'center'); else if (e.hunt && e.tgt) text('fighting ' + ((S.find(g, e.tgt) || {}).call || ''), p.x, yy, '#ff9aa0', 12, 'center'); else if (e.hunt) text('hunting the parachute', p.x, yy, '#ffb0a6', 12, 'center', true); else if (e.evade && jn > 0.4) text('Defending', p.x, yy, '#ffb0a6', 12, 'center'); else if (jn > 0.4 && g.t - (e.dfT || -9) < 0.4) text(e.df, p.x, yy, '#ff9aa0', 12, 'center'); cx.globalAlpha = 1; }
       else { var age = g.t - e.last.t; if (age > 28 || cam.cine) return; var l = spot(e.last.x, e.last.y); cx.globalAlpha = 0.65 * (1 - age / 28); ring(l.x, l.y, 9 + age * 0.8, C.red, 1.2, [3, 4]); text('last seen ' + Math.round(age) + ' s ago', l.x, l.y + 24, '#ff9aa0', 11, 'center'); cx.globalAlpha = 1; }
     });
