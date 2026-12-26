@@ -1,6 +1,6 @@
 # Last Light 3D
 
-Browser prototype of the AWACS commander game, version 9. Open `index.html` in Chrome or Edge, with a mouse. No install needed.
+Browser prototype of the AWACS commander game, version 10. Open `index.html` in Chrome or Edge, with a mouse. No install needed.
 
 ## Files
 
@@ -29,6 +29,7 @@ node tests/battles-end.js index.html         # does every battle end?
 node tests/formation.js index.html           # when do they break formation, does anybody change places?
 node tests/formation-places.js index.html    # how far is each wingman from his place?
 node tests/gun-runs.js index.html            # enemies who use the gun on the AWACS
+node tests/turns.js index.html               # how wide and how long is a turn?
 ```
 
 Set the environment variable `MSL=1` to give the pilots in `pilot-levels.js` their missiles.
@@ -65,7 +66,17 @@ C                     cover: the nearest parachute, or click the jet to protect
 IF IT IS SLOW
 Click "Graphics: high" to switch to low. The game also does this by itself.
 
-NEW IN VERSION 9
+NEW IN VERSION 10
+- Much sharper turns. A squad's U-turn was 11 km wide and took 34 seconds.
+  Now it is about 3.5 km and 15 seconds. A single jet needs 3 km and 12 seconds
+- For a big turn on your orders they slow down and pull hard. In a chase they
+  pull just as hard but keep more speed
+- In a hard turn the formation tilts with the leader: the inner jets go low,
+  the outer jets go high, like real formations
+- Dogfight turns are a bit tighter too
+- Formations are closer together: 140, 200 or 270 m between jets
+
+FROM VERSION 9
 - Once a squad has split up for a fight, it stays split while there is still
   an enemy on the radar of one of its jets (20 km, 9 km on weapons hold).
   When the radar is clean they form up again
@@ -80,7 +91,7 @@ FROM VERSION 8
   every zoom level, in turns, and after a split
 - They fly to the enemy in formation and break when the fight starts: an enemy
   within 13 km (5 km on weapons hold), a missile, or a dogfight.
-- The leader turns gently and slows down for whoever is behind
+- The leader slows down for whoever is behind
 - Enemies use the gun on the AWACS. When their Fox 3s are gone they come in
   close. One good pass costs about one of its three hits. A jet that attacks
   them can pull them away

@@ -178,7 +178,7 @@ function spread(g, S, L, dt, cam) {
     let o = spr.get(j.id); if (!o || o.g !== g) spr.set(j.id, o = { g, x: 0, y: 0, hide: false }); let tx = 0, ty = 0; const l = cam.cine ? null : S.merged(g, j); o.hide = false;
     if (l) {
       if (one && (j.side === 'F' || S.visible(g, l))) { tx = l.x - j.x; ty = l.y - j.y; o.hide = Math.hypot(tx - o.x, ty - o.y) * cam.s < 7; }
-      else { const k = Math.max(0, px / cam.s / (j.formGap * 1.2) - 1), f = S.formOffset(j, l); tx = f[0] * k; ty = f[1] * k; }
+      else { const k = Math.max(0, px / cam.s / (j.formGap * 1.2) - 1), f = S.formOffset(j, l, true); tx = f[0] * k; ty = f[1] * k; }
     }
     const q = Math.min(1, dt * (l ? 7 : 1.6)); o.x += (tx - o.x) * q; o.y += (ty - o.y) * q; if (cam.cine) o.x = o.y = 0;
   });

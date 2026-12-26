@@ -133,16 +133,24 @@ var SIM = (function () {
     needClose: 0.30,         // the same inside a dogfight
     needFirst: 0.09,         // the first Fox 3 from far away
     gunFirst: 0.75,          // behind the enemy with the gun almost on him, a missile must be this good to be used instead
+    strikeAway: 9,           // seconds an enemy flies away after a pass at the AWACS, before he turns around for the next one
     gunRunFrom: 26,          // km. An enemy with no missiles left but a loaded gun goes for the AWACS from this close. Further away he goes home
     awacsGun: 0.042,         // damage of one bullet to the AWACS. It has 3, and a missile takes 1
     awacsSize: 0.028,        // km, how close a bullet must pass to hit the AWACS. It is big
-    formTight: 0.16,         // km between jets in formation on Hold fire
-    formNormal: 0.30,        // on Weapons tight
-    formWide: 0.45,          // on Weapons free and All-out
+    formTight: 0.14,         // km between jets in formation on Weapons hold
+    formNormal: 0.20,        // on Weapons tight
+    formWide: 0.27,          // on Weapons free and All-out
     breakForm: 13,           // km. They fly in formation until an enemy is this close, a missile comes, or a dogfight starts
     breakHold: 5,            // the same on Weapons hold: they stay together to sneak close
     reform: 5,               // seconds with no enemy on their radar until they form up again
-    leadTurn: 4.2,           // g. A leader turns this gently, so that his wingmen stay with him
+    formBank: 68,            // degrees. How far the formation tilts in a hard turn
+    formRoll: 28,            // degrees per second. How quickly it tilts
+    formGain: 0.45,          // how quickly a wingman slides back into his place
+    leadTurn: 7.5,           // g. A leader turns this hard at most, so that his wingmen can stay with him
+    turnSpeed: 0.25,         // km/s. For a big turn pilots slow down to this first (900 km/h). Slower means a tighter turn
+    turnFrom: 22,            // degrees. For a turn bigger than this they pull as hard as they can
+    slowFrom: 60,            // degrees. For a turn bigger than this they slow down too
+    chaseTurn: 0.40,         // km/s. The same while they are after somebody: speed is worth more then
     defendAt: 5.5,           // seconds before impact at which a pilot who is NOT in a dogfight starts to defend
     coolStep: 0.065,         // less heat when a pilot pulls the engine back, for every level above 4
     fightBreak: 0.9,         // in a dogfight he stays in the fight, and only pulls away from the missile in these last seconds
@@ -158,7 +166,7 @@ var SIM = (function () {
     rollRate: 3.4,           // radians per second. A jet must roll first, then it can pull
     gunFront: 0.6,           // km. Pilots open fire later on a jet that comes at them: there is only half a second
     gunSpread: 0.9,          // degrees
-    fightSpeed: 0.265,       // km/s, about 950 km/h. The speed a pilot wants in a dogfight
+    fightSpeed: 0.250,       // km/s, about 860 km/h. The speed a pilot wants in a dogfight
     awacsFlares: 4,          // flare bursts on board the AWACS. The crew drops them by itself, and one burst fools one missile
     awacsFlareV: 0.07,       // how fast the flares fly off to the side. Slower: they pull a missile away less
     awacsFlareAt: 1.7,       // seconds before impact at which they do
@@ -170,7 +178,7 @@ var SIM = (function () {
     gunThrust: 2.0,          // extra engine power for a pilot who is closing in with the gun
     commitTime: 9,           // seconds such a pilot stays on that one enemy, whatever else happens
     jetSpeed: 1.15,          // every jet, ours and theirs, is this much faster than in the first version
-    cornerSpeed: 0.185, // km/s. Below this there is not enough lift for a full turn
+    cornerSpeed: 0.168,      // km/s. Below this there is not enough lift for a full turn
     mergeRange: 4.0,    // closer than this, two jets are in a dogfight
     map: { x0: -52, x1: 62, y0: -46, y1: 46 },
     awacsHull: 3,            // the AWACS is lost on this many missile hits
@@ -192,7 +200,7 @@ var SIM = (function () {
     askEarly: 4,             // pilots ask for the surprise shot this many km before they can lock
     chuteTime: 95,           // seconds under the parachute
     chuteHits: 4.6,            // seconds of enemy gunfire a parachute survives
-    defendRange: 12.5,       // on Defend, jets guarding the AWACS react when an enemy is this close to it
+    defendRange: 8,       // on Defend, jets guarding the AWACS react when an enemy is this close to it
     strikeRange: 15,         // distance at which enemies fire at the AWACS. The same lock range
     alloutPress: 3.5,        // on All-out, pilots keep attacking until the missile is this many seconds away
     alloutLate: 0,         // on All-out, pilots press the attack and dodge this many seconds later
@@ -712,13 +720,13 @@ var SIM = (function () {
       if (px || py) wh = Math.atan2(Math.sin(wh) + py * 0.75, Math.cos(wh) + px * 0.75);
       var wa = j.wantAlt != null && g.t < j.wantAltT ? j.wantAlt : j.low ? TUNE.altLow : TUNE.alt + (j.slot || 0) * 0.08, lim = Math.abs(wa - j.alt) > 1.2 ? 0.42 : 0.26, dh = wrap(wh - j.h);
       if (Math.abs(dh) > 1.6 && j.f[2] < 0.5) wh = j.h + (dh > 0 ? 1.6 : -1.6);
-      pull = steer(j.f, j.v, dirOf(wh, clamp((wa - j.alt) * 0.55, -lim, lim)), j.hard ? 1.5 : 0.75); top = Math.min(top, j.hard ? 99 : 4.5); roll *= 0.7;
+      pull = steer(j.f, j.v, dirOf(wh, clamp((wa - j.alt) * 0.55, -lim, lim)), j.hard ? 1.5 : 0.75); var big = Math.abs(dh) > TUNE.turnFrom * D || (j.bigT != null && g.t - j.bigT < 0.3 && Math.abs(dh) > 7 * D); if (big) { j.bigT = g.t; pull = steer(j.f, j.v, dirOf(wh, clamp((wa - j.alt) * 0.55, -lim, lim)), 2.2); if (Math.abs(dh) > TUNE.slowFrom * D || (j.slowT != null && g.t - j.slowT < 0.3 && Math.abs(dh) > 25 * D)) { j.slowT = g.t; wantV = Math.min(wantV, j.tgt ? TUNE.chaseTurn : TUNE.turnSpeed); } } else { top = Math.min(top, j.hard ? 99 : 4.5); roll *= 0.7; } // a big turn: slow down and pull hard
     }
     if (j.alt < 1.4 && j.f[2] < 0) { var need = j.v * j.v / (G0 * 6.5) * (1 - Math.sqrt(1 - j.f[2] * j.f[2])); if (j.alt - need < TUNE.deck) { var esc = unit(side3(UP, j.f)); pull = mix(esc, maxG(j, j.v) + 1, UP, 0); top = Math.max(top, 9); } } // pull up before the sea
     // engine: hold the wanted speed, idle and air brake when much too fast
     var drag = TUNE.dragSpeed * j.v * j.v + TUNE.dragTurn * j.n * j.n / (j.v * j.v), full = TUNE.thrust * G0 * (g.t < (j.burnT || 0) ? 1.25 : 1), pw = clamp((wantV - j.v) * 0.5 + drag + G0 * j.f[2], 0, full); if (g.t - (j.coolT || -9) < 0.5) pw = Math.min(pw, full * 0.15); if (j.v > wantV + 0.03) pw = j.v > wantV + 0.06 || g.t < (j.brakeT || 0) ? -0.45 * G0 : 0;
     j.pw = pw / full; var f0 = j.f; flight(j, pull, pw, top, roll, dt); j.ft = [(j.f[0] - f0[0]) / dt, (j.f[1] - f0[1]) / dt, (j.f[2] - f0[2]) / dt];
-    if (Math.abs(j.f[2]) < 0.985) j.h = Math.atan2(j.f[1], j.f[0]); j.turn = wrap(j.h - h0) / dt; j.z = clamp((j.alt - TUNE.alt) / 2, 0, 1);
+    if (Math.abs(j.f[2]) < 0.985) j.h = Math.atan2(j.f[1], j.f[0]); j.turn = wrap(j.h - h0) / dt; if (g.t - (j.leadT || -9) < 1) { var tb = Math.abs(j.turn) < 0.05 ? 0 : clamp(j.turn / 0.10, -1, 1) * TUNE.formBank * D, fb = j.fbank || 0; j.fbank = fb + clamp(tb - fb, -TUNE.formRoll * D * dt, TUNE.formRoll * D * dt); } else j.fbank = 0; j.z = clamp((j.alt - TUNE.alt) / 2, 0, 1);
     j.fuel = Math.max(0, j.fuel - dt * TUNE.fuelBurn * (j.wantV > 0.4 || j.hard || fight ? 1.75 : 1));
     j.trailT -= dt; if (j.trailT <= 0) { j.trailT = 0.5; j.trail.push(j.x, j.y); if (j.trail.length > 36) j.trail.splice(0, 2); }
   }
@@ -726,17 +734,18 @@ var SIM = (function () {
   var FORM = [[0, 0], [-1, -0.75], [1, -0.75], [2, -1.5], [-2, -1.5], [3, -2.2]]; // finger-four. Every pilot has his own place (fs) and keeps it
   function follow(g, j, L, gap, n, base) { L.leadT = g.t; j.form = L.id; j.formT = g.t; j.formGap = gap; j.formN = n; j.formB = base || 0; }
   function inForm(g, j) { return j.form && g.t - j.formT < 0.5 ? find(g, j.form) : null; }
-  function formOffset(j, L) { // where his place is, seen from the jet he follows: [east, south, up]
-    var a = FORM[j.formN % 6], b = FORM[j.formB % 6], w = j.formGap, c = Math.cos(L.h), s = Math.sin(L.h), r = (a[0] - b[0]) * w, k = (a[1] - b[1]) * w;
-    return [c * k - s * r, s * k + c * r, -Math.abs(a[0] - b[0]) * 0.02];
+  function formOffset(j, L, flat) { // where his place is, seen from the jet he follows: [east, south, up]. When the leader banks for a hard turn the whole formation tilts with him: the inner jets go low, the outer jets go high, and everybody flies the same circle
+    var a = FORM[j.formN % 6], b = FORM[j.formB % 6], w = j.formGap, c = Math.cos(L.h), s = Math.sin(L.h), r = (a[0] - b[0]) * w, k = (a[1] - b[1]) * w, q = flat ? 0 : L.fbank || 0, z = -r * Math.sin(q); r *= Math.cos(q);
+    return [c * k - s * r, s * k + c * r, z - Math.abs(a[0] - b[0]) * 0.02];
   }
   function merged(g, j) { if (!j.form || j.state !== 'fly' || g.t - j.formT > 0.6 || j.order && j.order.type === 'cover') return null; var L = find(g, j.form); return L && L.state === 'fly' && L.side === j.side && dist(L, j) < 3 ? L : null; } // the jet that stands for the whole formation, or null
   function formSpot(j, L) { var o = formOffset(j, L); return [L.x + o[0], L.y + o[1], Math.max(0.3, L.alt + o[2])]; }
-  function formPull(j, L) { // match the speed and heading of his place in the formation, and drift gently into it
-    var o = formOffset(j, L), e = [L.x + o[0] - j.x, L.y + o[1] - j.y, Math.max(0.3, L.alt + o[2]) - j.alt], d = len(e), w = clamp(L.turn || 0, -0.2, 0.2), pv = [L.f[0] * L.v - w * o[1], L.f[1] * L.v + w * o[0], L.f[2] * L.v], ps = Math.max(0.15, len(pv)), pf = unit(pv); // in a turn the outer places must fly faster, the inner ones slower
-    var al = dot(e, pf), side = side3(e, pf), k = Math.min(1, 0.42 / (len(side) * 0.5 / Math.max(0.15, j.v) + 1e-6));
-    var dir = d > 2.5 ? unit([e[0] + pv[0] * d / 0.5, e[1] + pv[1] * d / 0.5, e[2]]) : unit(mix(pf, ps, side, 0.5 * k));
-    return { pull: steer(j.f, j.v, dir, d > 2.5 ? 1 : 1.7, d > 2.5 ? null : L.ft), v: d > 2.5 ? (al > 0 ? 0.52 : 0.30) : clamp(ps + clamp(al * 0.26, -0.11, 0.16), 0.13, 0.55), hard: d < 2.5 };
+  function formPull(j, L) { // match the speed and heading of his place in the formation, and move into it
+    var o = formOffset(j, L), e = [L.x + o[0] - j.x, L.y + o[1] - j.y, Math.max(0.3, L.alt + o[2]) - j.alt], d = len(e), w = clamp(L.turn || 0, -0.32, 0.32), pv = [L.f[0] * L.v - w * o[1], L.f[1] * L.v + w * o[0], L.f[2] * L.v], ps = Math.max(0.12, len(pv)), pf = unit(pv); // in a turn the outer places must fly faster, the inner ones slower
+    if (d > 2.5) return { pull: steer(j.f, j.v, unit([e[0] + pv[0] * d / 0.5, e[1] + pv[1] * d / 0.5, e[2]]), 1), v: dot(e, pf) > 0 ? 0.52 : 0.26 };
+    var al = dot(e, pf), side = side3(e, pf), sl = len(side), ss = Math.min(sl * TUNE.formGain, 0.45 * ps) / (sl || 1); // slide sideways into place, never at more than about 25 degrees
+    var tr = L.ft ? mix(L.ft, 1, [0, 0, 0], 0) : null; // turn together with the leader, not after him
+    return { pull: steer(j.f, j.v, unit(mix(pf, ps, side, ss)), 2.4, tr), v: clamp(ps + clamp(al * 0.34, -0.13, 0.20), 0.12, 0.58) };
   }
   function goTo(j, p, v) { j.wantH = bear(j, p); j.wantV = v || 0.36; j.hard = false; }
   function orbit(j, p, r, v) {
@@ -1065,7 +1074,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
     var L = leaderOf(g, j); if (!L || L === j) return false; follow(g, j, L, spacing(j), j.fs, L.fs); if (L.order.done && !j.order.done) j.order.done = true; j.act = 'In formation with ' + L.call; return true;
   }
   function waitForThem(g, j) { // the leader slows down for whoever is not in his place yet
-    var late = 0; partOf(g, j.part).forEach(function (f) { if (f !== j && f.form === j.id && g.t - f.formT < 1) { var o = formOffset(f, j); late = Math.max(late, Math.hypot(j.x + o[0] - f.x, j.y + o[1] - f.y)); } }); j.wantV = Math.min(j.wantV, late > 1.2 ? 0.29 : late > 0.22 ? 0.36 : 0.43);
+    var late = 0; partOf(g, j.part).forEach(function (f) { if (f !== j && f.form === j.id && g.t - f.formT < 1) { var o = formOffset(f, j); late = Math.max(late, Math.hypot(j.x + o[0] - f.x, j.y + o[1] - f.y)); } }); j.wantV = Math.min(j.wantV, late > 0.5 ? 0.30 : late > 0.13 ? 0.35 : 0.44);
   }
   function thinkFriend(g, j) {
     var o = j.order, a, d;
@@ -1269,7 +1278,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
       else { goTo(e, A, da > 6 ? 0.48 : da > 2 ? 0.25 : 0.20); e.hard = da < 8; if (da < 5) { e.strafe = g.t; e.df = 'Gun run on the AWACS'; e.dfT = g.t; if (g.t - (g.said.gr || -99) > 16) { g.said.gr = g.t; g.awacsShotT = g.t; say(g, 'Flint', e.call + ' is coming in for guns! Get him off us, Ember!', 'warn'); } } }
       return;
     }
-    if (da < 5) e.extend = g.t + 9;
+    if (da < 5) e.extend = g.t + TUNE.strikeAway;
     if (g.t < (e.extend || 0)) { e.wantH = bear(A, e); e.wantV = 0.42; e.hard = false; }
     else { goTo(e, A, 0.43); e.hard = da < 12; if (locked(g, e, A) && e.msl > 0 && g.t > e.fireAt && da < TUNE.strikeRange * lv('strike', e)) { fire(g, e, A); e.hotT = g.t; } }
   }
