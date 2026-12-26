@@ -117,7 +117,7 @@ var SIM = (function () {
     /* how a jet flies. Real 3D: gravity, lift, drag and thrust */
     fox3: 2,                 // radar missiles per jet, ours and theirs. Long range. They need help from the jet or the AWACS until they are close
     fox2: 2,                 // heat missiles per jet. Short range, very agile, and the target gets no radar warning
-    strikeFox3: 3,           // the enemies who come for the AWACS carry more Fox 3 and fewer Fox 2
+    strikeFox3: 2,           // the enemies who come for the AWACS carry more Fox 3 and fewer Fox 2
     fox3Drag: 0.035,         // how fast it slows down after the motor stops
     fox3Min: 1.6,            // km. Closer than this a Fox 3 is no use
     fox2Min: 0.45,
@@ -133,10 +133,16 @@ var SIM = (function () {
     needClose: 0.30,         // the same inside a dogfight
     needFirst: 0.09,         // the first Fox 3 from far away
     gunFirst: 0.75,          // behind the enemy with the gun almost on him, a missile must be this good to be used instead
+    gunRunFrom: 26,          // km. An enemy with no missiles left but a loaded gun goes for the AWACS from this close. Further away he goes home
+    awacsGun: 0.042,         // damage of one bullet to the AWACS. It has 3, and a missile takes 1
+    awacsSize: 0.028,        // km, how close a bullet must pass to hit the AWACS. It is big
     formTight: 0.16,         // km between jets in formation on Hold fire
-    formNormal: 0.32,        // on Defend
-    formWide: 0.9,           // on Engage and All-out: far enough apart to fight at once
-    leadTurn: 4.5,           // g. A leader turns this gently, so that his wingmen stay with him
+    formNormal: 0.30,        // on Weapons tight
+    formWide: 0.45,          // on Weapons free and All-out
+    breakForm: 13,           // km. They fly in formation until an enemy is this close, a missile comes, or a dogfight starts
+    breakHold: 5,            // the same on Weapons hold: they stay together to sneak close
+    reform: 5,               // seconds without a fight until they form up again
+    leadTurn: 4.2,           // g. A leader turns this gently, so that his wingmen stay with him
     defendAt: 5.5,           // seconds before impact at which a pilot who is NOT in a dogfight starts to defend
     coolStep: 0.065,         // less heat when a pilot pulls the engine back, for every level above 4
     fightBreak: 0.9,         // in a dogfight he stays in the fight, and only pulls away from the missile in these last seconds
@@ -153,7 +159,7 @@ var SIM = (function () {
     gunFront: 0.6,           // km. Pilots open fire later on a jet that comes at them: there is only half a second
     gunSpread: 0.9,          // degrees
     fightSpeed: 0.265,       // km/s, about 950 km/h. The speed a pilot wants in a dogfight
-    awacsFlares: 2,          // flare bursts on board the AWACS. The crew drops them by itself, and one burst fools one missile
+    awacsFlares: 4,          // flare bursts on board the AWACS. The crew drops them by itself, and one burst fools one missile
     awacsFlareV: 0.07,       // how fast the flares fly off to the side. Slower: they pull a missile away less
     awacsFlareAt: 1.7,       // seconds before impact at which they do
     waveGap: 48,             // km that a later wave of enemies starts further away
@@ -175,7 +181,7 @@ var SIM = (function () {
     jetRadarOff: 9,          // on Hold fire our radar is off: we see only this far, and they must come this close to see us
     jetRadarAngle: 180,      // degrees to each side of the nose. 180 = all around
     awacsSpeed: 0.17,
-    enemySkill: [8, 7, 8, 7],
+    enemySkill: [7, 6, 7, 6],
     enemyEager: 0.10,        // lower means the first enemy pair shoots from further away
     dragTime: 24,            // seconds the first pair pulls away east to lure you
     enemyRadar: 20,          // keep this equal to jetRadar
@@ -434,7 +440,7 @@ var SIM = (function () {
     g.awacs = { id: 'awacs', isAwacs: true, side: 'F', call: 'the AWACS', x: -12, y: 0, h: 0, alt: 3.6, v: 0.15, turn: 0, hull: TUNE.awacsHull, flares: TUNE.awacsFlares, flareT: -99, state: 'fly', order: { type: 'hold', x: -12, y: 0 }, hitT: -99, trail: [], trailT: 0 };
     PILOTS.forEach(function (p, i) {
       g.jets.push(makeJet({
-        id: p.id, side: 'F', call: p.call, name: p.name, trait: p.trait, skill: opts.skills && opts.skills[p.id] || p.skill, lead: !!p.lead,
+        rank: i, fs: i, id: p.id, side: 'F', call: p.call, name: p.name, trait: p.trait, skill: opts.skills && opts.skills[p.id] || p.skill, lead: !!p.lead,
         x: -5 + [0, -0.24, -0.24, -0.48][i], y: [0, -0.32, 0.32, 0.64][i], h: 0, slot: i, think: i * 0.05
       }));
     });
@@ -701,6 +707,8 @@ var SIM = (function () {
     if (j.evade && j.esc) { pull = j.esc.pull(j); top = Math.min(top * TUNE.dodgeTurn, 9 * TUNE.dodgeTurn * Math.pow(j.v / TUNE.cornerSpeed, 2)); wantV = j.esc.v; roll *= 1.2; j.pd = null; }
     else if (fight) {
       var c = bfmPull(g, j, j.bfm, dt); pull = c.pull; wantV = c.v; if (len(pull) > top * (j.grip || 1)) top *= j.grip || 1;
+    } else if (g.t - (j.strafe || -9) < 0.4 && g.awacs.state === 'fly') { // gun on the AWACS, a little ahead of it
+      var A = g.awacs, tl = dist(j, A) / 1.35, er = lv('aim', j) * D, dr = unit([A.x + Math.cos(A.h) * A.v * tl - j.x, A.y + Math.sin(A.h) * A.v * tl - j.y, A.alt - j.alt]); pull = steer(j.f, j.v, unit([dr[0] + Math.sin(g.t * 2.1) * er, dr[1] + Math.sin(g.t * 1.7 + 1) * er, dr[2] + Math.sin(g.t * 2.6 + 2) * er]), 2.6); j.pd = null;
     } else if (inForm(g, j) && inForm(g, j).state === 'fly') {
       var fp = formPull(j, inForm(g, j)); pull = fp.pull; wantV = fp.v; j.pd = null; top = Math.min(top, 9);
     } else {
@@ -721,17 +729,19 @@ var SIM = (function () {
     j.trailT -= dt; if (j.trailT <= 0) { j.trailT = 0.5; j.trail.push(j.x, j.y); if (j.trail.length > 36) j.trail.splice(0, 2); }
   }
   /* Formation: the leader flies the order, the others keep their place beside and behind him. Right and back in units of the spacing. */
-  var FORM = [[0, 0], [-1, -0.75], [1, -0.75], [2, -1.5], [-2, -1.5], [3, -2.2]], WIDE = [[0, 0], [-1, -0.15], [1, -0.15], [2, -0.35], [-2, -0.35], [3, -0.5]];
-  function follow(g, j, L, gap, n) { L.leadT = g.t; j.form = L.id; j.formT = g.t; j.formGap = gap; j.formN = n; }
+  var FORM = [[0, 0], [-1, -0.75], [1, -0.75], [2, -1.5], [-2, -1.5], [3, -2.2]]; // finger-four. Every pilot has his own place (fs) and keeps it
+  function follow(g, j, L, gap, n, base) { L.leadT = g.t; j.form = L.id; j.formT = g.t; j.formGap = gap; j.formN = n; j.formB = base || 0; }
   function inForm(g, j) { return j.form && g.t - j.formT < 0.5 ? find(g, j.form) : null; }
-  function formSpot(j, L) {
-    var o = (j.formGap > 0.6 ? WIDE : FORM)[j.formN % 6], w = j.formGap, c = Math.cos(L.h), s = Math.sin(L.h), r = o[0] * w, b = o[1] * w;
-    return [L.x + c * b - s * r, L.y + s * b + c * r, Math.max(0.3, L.alt - Math.abs(o[0]) * 0.02 + (o[0] > 1 ? 0.05 : 0))];
+  function formOffset(j, L) { // where his place is, seen from the jet he follows: [east, south, up]
+    var a = FORM[j.formN % 6], b = FORM[j.formB % 6], w = j.formGap, c = Math.cos(L.h), s = Math.sin(L.h), r = (a[0] - b[0]) * w, k = (a[1] - b[1]) * w;
+    return [c * k - s * r, s * k + c * r, -Math.abs(a[0] - b[0]) * 0.02];
   }
-  function formPull(j, L) { // match his speed and heading, and drift gently into place
-    var p = formSpot(j, L), e = [p[0] - j.x, p[1] - j.y, p[2] - j.alt], d = len(e), hf = dirOf(L.h, 0), al = dot(e, L.f), side = side3(e, L.f), k = Math.min(1, 0.42 / (len(side) * 0.45 / Math.max(0.15, j.v) + 1e-6));
-    var dir = d > 2.5 ? unit([e[0] + L.f[0] * L.v * d / 0.5, e[1] + L.f[1] * L.v * d / 0.5, e[2]]) : unit(mix(L.f, Math.max(0.15, L.v), side, 0.45 * k));
-    return { pull: steer(j.f, j.v, dir, d > 2.5 ? 1 : 1.5, d > 2.5 ? null : L.ft), v: d > 2.5 ? (al > 0 ? 0.52 : 0.30) : clamp(L.v + clamp(al * 0.22, -0.10, 0.15), 0.14, 0.53), hard: d < 2.5 };
+  function formSpot(j, L) { var o = formOffset(j, L); return [L.x + o[0], L.y + o[1], Math.max(0.3, L.alt + o[2])]; }
+  function formPull(j, L) { // match the speed and heading of his place in the formation, and drift gently into it
+    var o = formOffset(j, L), e = [L.x + o[0] - j.x, L.y + o[1] - j.y, Math.max(0.3, L.alt + o[2]) - j.alt], d = len(e), w = clamp(L.turn || 0, -0.2, 0.2), pv = [L.f[0] * L.v - w * o[1], L.f[1] * L.v + w * o[0], L.f[2] * L.v], ps = Math.max(0.15, len(pv)), pf = unit(pv); // in a turn the outer places must fly faster, the inner ones slower
+    var al = dot(e, pf), side = side3(e, pf), k = Math.min(1, 0.42 / (len(side) * 0.5 / Math.max(0.15, j.v) + 1e-6));
+    var dir = d > 2.5 ? unit([e[0] + pv[0] * d / 0.5, e[1] + pv[1] * d / 0.5, e[2]]) : unit(mix(pf, ps, side, 0.5 * k));
+    return { pull: steer(j.f, j.v, dir, d > 2.5 ? 1 : 1.7, d > 2.5 ? null : L.ft), v: d > 2.5 ? (al > 0 ? 0.52 : 0.30) : clamp(ps + clamp(al * 0.26, -0.11, 0.16), 0.13, 0.55), hard: d < 2.5 };
   }
   function goTo(j, p, v) { j.wantH = bear(j, p); j.wantV = v || 0.36; j.hard = false; }
   function orbit(j, p, r, v) {
@@ -895,6 +905,10 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
         j.gun -= dt; if (g.t - j.burstT > 1.2) { ev(g, 'gun', { id: j.id, side: j.side }); if (j.side === 'F') speak(g, j, 'guns', '', 9); } j.burstT = g.t; bullet(g, j, aim, dt);
         if (tg.side === 'F') tg.seenT = g.t; return;
       }
+      if (j.side === 'E' && g.t - (j.strafe || -9) < 0.4 && g.awacs.state === 'fly') {
+        var A = g.awacs, da = dist(j, A), ld = da / 1.35, ga = Math.acos(clamp(dot(j.f, unit([A.x + Math.cos(A.h) * A.v * ld - j.x, A.y + Math.sin(A.h) * A.v * ld - j.y, A.alt - j.alt])), -1, 1));
+        if (da < 1.1 && ga < Math.max(1.6 * D, 0.025 / da)) { j.gun -= dt; if (g.t - j.burstT > 1.2) ev(g, 'gun', { id: j.id, side: j.side }); j.burstT = g.t; g.awacsShotT = g.t; bullet(g, j, j.f, dt); return; }
+      }
       if (j.side === 'E' && j.hunt) {
         var c = chuteOf(g, j.hunt);
         if (c && dist(j, c) < 1.5 && off(j, c) < 10 * D) {
@@ -909,6 +923,10 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
       }
     });
     g.bullets.forEach(function (b) {
+      if (b.side === 'E' && !b.show && b.t > 0 && g.awacs.state === 'fly') { // bullets that hit the AWACS
+        var A = g.awacs, ux = b.vx - Math.cos(A.h) * A.v, uy = b.vy - Math.sin(A.h) * A.v, qx = A.x - b.x, qy = A.y - b.y, qz = A.alt - b.alt, kk = clamp((qx * ux + qy * uy + qz * b.vz) / (ux * ux + uy * uy + b.vz * b.vz), 0, dt);
+        if (Math.hypot(qx - ux * kk, qy - uy * kk, qz - b.vz * kk) < TUNE.awacsSize) { b.t = -99; A.gunD = (A.gunD || 0) + TUNE.awacsGun; if (g.t - (A.gunT || -99) > 5) ev(g, 'hurt', { id: 'awacs', side: 'F', x: A.x, y: A.y }); A.gunT = g.t; g.stats.awacsBullets = (g.stats.awacsBullets || 0) + 1; if (A.gunD >= 1) { A.gunD -= 1; hitAwacs(g, b); if (g.over) return; } }
+      }
       if (!b.show) for (var i = 0; i < g.jets.length; i++) {
         var t = g.jets[i]; if (t.side === b.side || t.state !== 'fly') continue;
         var vx = b.vx - t.f[0] * t.v, vy = b.vy - t.f[1] * t.v, vz = b.vz - t.f[2] * t.v, rx = t.x - b.x, ry = t.y - b.y, rz = t.alt - b.alt, k = clamp((rx * vx + ry * vy + rz * vz) / (vx * vx + vy * vy + vz * vz), 0, dt);
@@ -1033,11 +1051,26 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
     if (g.t < (j.back || 0)) { goTo(j, p, 0.36); return true; }
     goTo(j, b, 0.28); j.act = 'Watching ' + b.call; return true;
   }
+  /* Is this group in a fight? Only then they break formation */
+  function fighting(g, j) {
+    var P = pdata(g, j.part), near = j.stance === 'hold' ? TUNE.breakHold : TUNE.breakForm;
+    if (g.t - (P.chk || -9) > 0.15) {
+      P.chk = g.t; var E = flying(g, 'E').filter(function (e) { return !e.gone && visible(g, e); });
+      if (partOf(g, j.part).some(function (f) { return f.threat && g.t - f.threatT < 0.4 || f.bfm && g.t - f.bfm.t < 0.6 || E.some(function (e) { return dist(e, f) < near; }); })) P.fightT = g.t;
+    }
+    return g.t - (P.fightT == null ? -99 : P.fightT) < TUNE.reform;
+  }
+  function spacing(j) { return j.stance === 'hold' ? TUNE.formTight : j.stance === 'defend' ? TUNE.formNormal : TUNE.formWide; }
   function sameJob(a, b) { var p = a.order, q = b.order; return a.state === 'fly' && p.type === q.type && p.target === q.target && a.part === b.part && !a.delay && (p.type !== 'move' || Math.abs(p.x - q.x) + Math.abs(p.y - q.y) < 0.5); }
-  function leaderOf(g, j) { // the best pilot of the group who has the same order and is not in a fight himself
+  function leaderOf(g, j) { // the first place in the formation. When that pilot is gone or busy fighting, the next one leads, and everybody keeps his place
     if (j.order.type === 'cover' && !chuteOf(g, j.order.target)) return null;
-    if (j.order.type === 'attack') { var T = find(g, j.order.target); if (!T || visible(g, T)) return null; }
-    var b = null; partOf(g, j.part).forEach(function (f) { if (!sameJob(f, j) || f.evade || (f.tgt && f !== j) || dist(f, j) > 14) return; if (!b || f.skill > b.skill) b = f; }); return b;
+    var b = null, war = fighting(g, j); partOf(g, j.part).forEach(function (f) { if (!sameJob(f, j) || f.evade || (war && f.tgt && f !== j) || dist(f, j) > 30) return; if (!b || f.fs < b.fs) b = f; }); return b;
+  }
+  function wingman(g, j) { // true when he follows somebody now
+    var L = leaderOf(g, j); if (!L || L === j) return false; follow(g, j, L, spacing(j), j.fs, L.fs); if (L.order.done && !j.order.done) j.order.done = true; j.act = 'In formation with ' + L.call; return true;
+  }
+  function waitForThem(g, j) { // the leader slows down for whoever is not in his place yet
+    var late = 0; partOf(g, j.part).forEach(function (f) { if (f !== j && f.form === j.id && g.t - f.formT < 1) { var o = formOffset(f, j); late = Math.max(late, Math.hypot(j.x + o[0] - f.x, j.y + o[1] - f.y)); } }); j.wantV = Math.min(j.wantV, late > 1.2 ? 0.29 : late > 0.22 ? 0.36 : 0.43);
   }
   function thinkFriend(g, j) {
     var o = j.order, a, d;
@@ -1078,7 +1111,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
         return;
       }
       else {
-        if (g.t - j.ambushT > 12) j.ambush = null; else if (visible(g, at)) { chase(g, j, at, 0.42); j.tgt = at.id; j.act = 'Lining up a shot at ' + at.call; return; }
+        if (g.t - j.ambushT > 12) j.ambush = null; else if (visible(g, at)) { if (!fighting(g, j) && wingman(g, j)) { j.tgt = at.id; return; } chase(g, j, at, 0.42); j.tgt = at.id; j.act = 'Lining up a shot at ' + at.call; return; }
       }
     }
     j.tgt = t ? t.id : null;
@@ -1097,7 +1130,10 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
     if (pr && pr.shooter === j.id) { t = find(g, pr.target); }
 
     if (t && (pr && pr.shooter === j.id || o.type !== 'hold' || true)) {
-      d = dist(j, t); 
+      d = dist(j, t);
+      if (!fighting(g, j)) { // still far away: the squad goes there together
+        if (o.type !== 'cover' || chuteOf(g, o.target)) { if (wingman(g, j)) return; chase(g, j, t, 0.42); j.hard = false; waitForThem(g, j); j.act = (unseen ? 'Stalking ' : 'Leading them to ') + t.call; return; }
+      }
       if (o.type === 'attack' || t) {
         chase(g, j, t, j.stance === 'hold' ? 0.38 : 0.44);
         j.act = g.t - j.burstT < 1 ? 'Guns, guns, guns on ' + t.call : g.t - (j.dfT || -9) < 0.3 ? j.df : (o.type === 'cover' ? (j.msl > 0 ? 'Protecting ' : 'Guns only, protecting ') + (coverOf(g, o.target) || {}).call + ' from ' + t.call : (unseen ? 'Stalking ' : j.msl > 0 ? 'Engaging ' : 'Guns only, engaging ') + t.call);
@@ -1108,14 +1144,14 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
     }
 
     // Nobody to fight: fly in formation. The most experienced pilot of the group leads
-    var L = leaderOf(g, j); if (L && L !== j) { var mates = partOf(g, j.part).filter(function (f) { return f !== L && sameJob(f, L); }).sort(function (a, b) { return a.slot - b.slot || b.skill - a.skill; }); follow(g, j, L, j.stance === 'hold' ? TUNE.formTight : j.stance === 'defend' ? TUNE.formNormal : TUNE.formWide, 1 + mates.indexOf(j)); if (L.order.done && !o.done) o.done = true; j.act = 'In formation with ' + L.call; return; }
+    if (wingman(g, j)) return;
     var s = j.slot;
     if (o.type === 'return' && faceThreat(g, j, g.awacs, 9 + s)) { /* between them and us */ }
     else if (o.type !== 'return' && (o.type === 'hold' || o.done) && faceThreat(g, j, o, 6 + s * 0.5)) { /* holding, nose to the threat */ }
     else if (o.type === 'return') { orbit(j, g.awacs, 5.5, dist(j, g.awacs) > 14 ? 0.42 : 0.31); j.act = dist(j, g.awacs) > 15 ? 'Returning to the AWACS' : winchester(j) ? 'Winchester, staying with the AWACS' : 'Guarding the AWACS'; }
     else if (o.type === 'cover') {
       var c = coverOf(g, o.target), cd2 = dist(j, c), ch = c.left != null, back = g.t < (j.backT || 0);
-      if (!ch && !c.isAwacs && cd2 < 8) { follow(g, j, c, 0.5, 1); j.act = 'Flying beside ' + c.call + ', covering'; }
+      if (!ch && !c.isAwacs && cd2 < 8) { var with_ = flying(g, 'F').filter(function (f) { return f.order.type === 'cover' && f.order.target === c.id; }).sort(function (a, b) { return a.rank - b.rank; }); follow(g, j, c, 0.35, 1 + with_.indexOf(j)); j.act = 'Flying beside ' + c.call + ', covering'; }
       else { orbit(j, c, ch ? 2.2 : 3, cd2 > 6 ? 0.47 : 0.32); if (ch && cd2 < 6) { j.wantAlt = clamp(c.alt + 0.3, 0.7, 4); j.wantAltT = g.t + 1; } j.act = back ? 'Far enough. Going back to ' + c.call : cd2 > 6 ? 'Racing to ' + c.call + (ch ? '\'s parachute' : '') : 'Covering ' + c.call + (ch ? '\'s parachute' : ''); }
     }
     else if (o.type === 'attack') { // target is hidden: go to where it was last seen
@@ -1124,8 +1160,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
     }
     else if (o.type === 'move' && !o.done) {
       var p = o;
-      var late = 0; partOf(g, j.part).forEach(function (f) { if (f !== j && f.form === j.id && g.t - f.formT < 1) late = Math.max(late, dist(f, j)); });
-      goTo(j, p, late > 1.6 ? 0.27 : j.stance === 'hold' ? 0.38 : 0.42); j.act = 'Moving';
+      goTo(j, p, j.stance === 'hold' ? 0.38 : 0.42); waitForThem(g, j); j.act = 'Moving';
       if (dist(j, p) < 2.2) { o.done = true; j.orbDir = 0; }
     }
     else { orbit(j, o, 3.2, 0.31); j.act = 'Holding position'; }
@@ -1193,7 +1228,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
   function thinkEnemy(g, e) {
     if (!e.gone) {
       if (e.fuel < 18) retreat(g, e, 'fuel');
-      else if (!e.hunt && (e.leaveAfter || e.msl <= 0 && !(e.gun > 1 && nearestSeen(g, e, 4)))) retreat(g, e, 'empty');
+      else if (!e.hunt && (e.leaveAfter || e.msl <= 0 && !(e.gun > 0.6 && (nearestSeen(g, e, 4) || dist(e, g.awacs) < TUNE.gunRunFrom && e.fuel > 22)))) retreat(g, e, 'empty');
     }
     if (e.gone) { var ey = e.y; j0(e, { x: TUNE.map.x1 + 20, y: ey }); return; }
 
@@ -1215,7 +1250,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
     var A = g.awacs, da = dist(e, A), f;
     if (e.role === 'bait') {
       if (e.wp) { goTo(e, { x: e.wp.x, y: e.wp.y - (e.slot ? 1.6 : 0) * g.flankSide }, 0.39); if (dist(e, e.wp) < 4 || da < 27 || nearestSeen(g, e, 15)) e.wp = null; else return; }
-      f = nearestSeen(g, e, da < 24 && e.msl > 0 ? 14 : 24); // close to the AWACS: that is what he came for
+      f = g.t - (e.strafe || -9) < 0.5 && da < 2.6 ? null : nearestSeen(g, e, da < 24 ? e.msl > 0 ? 14 : 5 : 24); // close to the AWACS: that is what he came for
       if (g.t < e.dragEnd) { e.wantH = clamp(bear(A, e), -0.7, 0.7); e.wantV = 0.45; e.hard = false; e.tgt = null; return; }
       if (f) {
         var near = flying(g, 'F').filter(function (x) { return seen(g, x) && dist(x, e) < 19; }).length, pals = flying(g, 'E').filter(function (x) { return !x.gone && dist(x, e) < 10; }).length;
@@ -1227,11 +1262,18 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
       }
     } else {
       if (e.wp) { goTo(e, { x: e.wp.x, y: e.wp.y + (e.slot ? 1.6 : 0) * g.flankSide }, 0.39); if (dist(e, e.wp) < 4 || da < 27) e.wp = null; f = nearestSeen(g, e, 7); if (!f) return; }
-      f = nearestSeen(g, e, da < TUNE.strikeRange + 3 && e.msl > 0 ? 6 : e.slot ? 11 : 6.5);          // the second one protects the first
+      f = g.t - (e.strafe || -9) < 0.5 && da < 2.6 ? null : nearestSeen(g, e, da < TUNE.strikeRange + 3 ? e.msl > 0 ? 6 : 3 : e.slot ? 11 : 6.5);          // the second one protects the first
       if (f) { e.tgt = f.id; chase(g, e, f, 0.44); enemyShot(g, e, f, 0.3); return; }
     }
     // Go for the AWACS
     e.tgt = 'awacs';
+    if (e.f3 <= 0 && e.gun > 0.3) { // a gun run: straight in, a Fox 2 on the way if he has one, then the gun. Break away, come around again
+      if (e.f2 > 0 && locked(g, e, A) && g.t > e.fireAt && da > 1.2) { fire(g, e, A); e.hotT = g.t; }
+      if (da < 0.3) e.extend = g.t + 5; e.wantAlt = A.alt; e.wantAltT = g.t + 1;
+      if (g.t < (e.extend || 0)) { e.wantH = bear(A, e); e.wantV = 0.42; e.hard = false; }
+      else { goTo(e, A, da > 6 ? 0.48 : da > 2 ? 0.25 : 0.20); e.hard = da < 8; if (da < 5) { e.strafe = g.t; e.df = 'Gun run on the AWACS'; e.dfT = g.t; if (g.t - (g.said.gr || -99) > 16) { g.said.gr = g.t; g.awacsShotT = g.t; say(g, 'Flint', e.call + ' is coming in for guns! Get him off us, Ember!', 'warn'); } } }
+      return;
+    }
     if (da < 5) e.extend = g.t + 9;
     if (g.t < (e.extend || 0)) { e.wantH = bear(A, e); e.wantV = 0.42; e.hard = false; }
     else { goTo(e, A, 0.43); e.hard = da < 12; if (locked(g, e, A) && e.msl > 0 && g.t > e.fireAt && da < TUNE.strikeRange * lv('strike', e)) { fire(g, e, A); e.hotT = g.t; } }
@@ -1370,7 +1412,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
     for (var i = 0; i < g.jets.length; i++) {
       var j = g.jets[i]; if (j.state !== 'fly') continue;
       j.think -= dt;
-      if (j.think <= 0) { j.think = 0.2; if (!dodge(g, j)) { if (j.side === 'F') thinkFriend(g, j); else { thinkEnemy(g, j); var W = j.slot % 2 ? find(g, 'b' + (+j.id.slice(1) - 1)) : null; if (W && W.state === 'fly' && W.gone === j.gone && !W.hunt && !j.hunt && dist(W, j) < 9 && (!j.tgt || (j.tgt === 'awacs' && W.tgt === 'awacs' && dist(j, g.awacs) > 20)) && (!W.tgt || W.tgt === 'awacs')) follow(g, j, W, 0.45, 1); } } else if (j.side === 'F' && (j.stance === 'engage' || j.stance === 'allout') && shoot(g, j)) { /* shoots back while dodging */ } else if (j.side === 'E' && !j.gone && j.tgt && j.tgt !== 'awacs' && find(g, j.tgt) && find(g, j.tgt).state === 'fly') enemyShot(g, j, find(g, j.tgt), TUNE.enemyEager); else if (j.side === 'F' && j.fuel < 11 && j.order.type !== 'home') { j.order = { type: 'home' }; j.part = -1; fixParts(g); } }
+      if (j.think <= 0) { j.think = 0.2; if (!dodge(g, j)) { if (j.side === 'F') thinkFriend(g, j); else { thinkEnemy(g, j); var W = j.slot % 2 ? find(g, 'b' + (+j.id.slice(1) - 1)) : null; if (W && W.state === 'fly' && W.gone === j.gone && !W.hunt && !j.hunt && dist(W, j) < 9 && dist(j, g.awacs) > 19 && !j.evade && !W.evade && !flying(g, 'F').some(function (f) { return Math.min(dist(f, j), dist(f, W)) < TUNE.breakForm && seen(g, f); })) follow(g, j, W, 0.3, 1); } } else if (j.side === 'F' && (j.stance === 'engage' || j.stance === 'allout') && shoot(g, j)) { /* shoots back while dodging */ } else if (j.side === 'E' && !j.gone && j.tgt && j.tgt !== 'awacs' && find(g, j.tgt) && find(g, j.tgt).state === 'fly') enemyShot(g, j, find(g, j.tgt), TUNE.enemyEager); else if (j.side === 'F' && j.fuel < 11 && j.order.type !== 'home') { j.order = { type: 'home' }; j.part = -1; fixParts(g); } }
       fly(g, j, dt);
       if (j.side === 'F' && j.order.type === 'home' && j.x < TUNE.map.x0) { j.state = 'home'; j.fate = 'home'; ev(g, 'left', { id: j.id }); }
       if (j.side === 'E' && j.gone && (j.x > TUNE.map.x1 || Math.abs(j.y) > TUNE.map.y1 + 4 || (dist(j, g.awacs) > 40 && !flying(g, 'F').some(function (f) { return dist(f, j) < 9; })))) { j.state = 'left'; g.eGone++; ev(g, 'left', { id: j.id }); }
@@ -1383,7 +1425,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
   function stepMissilesAfter(g, dt) { g.booms = g.booms.filter(function (b) { return g.t - b.t < 3; }); }
 
   return {
-    TUNE: TUNE, SKILL: SKILL, LEARNED: LEARNED, RANK: RANK, NEXT: NEXT, PILOTS: PILOTS, TRAITS: TRAITS, create: create, step: step, order: order, stance: stance, split: split, locked: locked, lockReach: lockReach, jetEyes: jetEyes, answer: answer, find: find, flying: flying, visible: visible, seen: seen,
+    TUNE: TUNE, SKILL: SKILL, LEARNED: LEARNED, RANK: RANK, NEXT: NEXT, PILOTS: PILOTS, TRAITS: TRAITS, create: create, step: step, order: order, stance: stance, split: split, locked: locked, lockReach: lockReach, jetEyes: jetEyes, formOffset: formOffset, fighting: fighting, answer: answer, find: find, flying: flying, visible: visible, seen: seen,
     partOf: partOf, partSeen: partSeen, chuteOf: chuteOf, quality: quality, qLabel: qLabel, dist: dist, off: off, bear: bear, _: { makeJet: makeJet, fire: fire }
   };
 })();
@@ -1635,7 +1677,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
   /* ---------- panels ---------- */
   function refresh() {
     if (!g) return; sel = sel.filter(function (id) { if (id === 'awacs') return true; var j = S.find(g, id); return j && j.state === 'fly' && j.order.type !== 'home'; }); var a = g.awacs, i, h = '';
-    for (i = 0; i < T.awacsHull; i++) h += '<i class="' + (i < a.hull ? '' : 'off') + '"></i>'; html($('aw'), '<b class="nm">Protect the AWACS</b><br><span class="pips">' + h + '</span> <span style="font-size:12px;color:var(--dim)">' + (a.hull <= 0 ? 'destroyed' : a.hull === 1 ? 'next hit destroys it' : a.hull + ' more hits') + '</span><br><span style="font-size:11.5px;color:var(--dim)">Flares</span> <span class="pips afl">' + [1, 2].map(function (n) { return '<i class="' + (n <= a.flares ? '' : 'off') + '"></i>'; }).join('') + '</span>'); $('aw').classList.toggle('sel', sel[0] === 'awacs');
+    for (i = 0; i < T.awacsHull; i++) h += '<i class="' + (i < a.hull ? '' : 'off') + '"></i>'; html($('aw'), '<b class="nm">Protect the AWACS</b><br><span class="pips">' + h + '</span> <span style="font-size:12px;color:var(--dim)">' + (a.hull <= 0 ? 'destroyed' : a.hull === 1 ? 'next hit destroys it' : a.hull + ' more hits') + '</span><br><span style="font-size:11.5px;color:var(--dim)">Flares</span> <span class="pips afl">' + [1, 2, 3, 4].map(function (n) { return '<i class="' + (n <= a.flares ? '' : 'off') + '"></i>'; }).join('') + '</span>'); $('aw').classList.toggle('sel', sel[0] === 'awacs');
     var now = performance.now(), box = $('cards'); if (!box.children.length) g.jets.forEach(function (j) { if (j.side === 'F') { var d = document.createElement('div'); d.className = 'card box'; d.dataset.sel = j.id; box.appendChild(d); } });
     Array.prototype.forEach.call(box.children, function (d) {
       var j = S.find(g, d.dataset.sel), q = quotes[j.id], fresh = q && now - q.t < 6500, tr = S.TRAITS[j.trait], c = S.chuteOf(g, j.id), m = '', act = j.act, multi = parts().length > 1;
@@ -1686,7 +1728,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
       else if (e.type === 'locked') { if (now - (events.lk || 0) > 2500) { events.lk = now; beep(990, 0.06, 2, 0.04, 'square'); } }
       else if (e.type === 'flare') { noise(3200, 1200, 0.35, 0.07, 1); }
       else if (e.type === 'gun') { for (var gi = 0; gi < 6; gi++) setTimeout(function () { noise(1500, 400, 0.05, 0.16); }, gi * 65); }
-      else if (e.type === 'hurt') { pops.push({ s: S.find(g, e.id).call + ' is damaged', x: e.x, y: e.y, t: now, d: 1800, c: ours1 ? '#ff9aa0' : C.gold, z: 13 }); }
+      else if (e.type === 'hurt') { pops.push({ s: (e.id === 'awacs' ? 'AWACS under fire!' : S.find(g, e.id).call + ' is damaged'), x: e.x, y: e.y, t: now, d: 1800, c: ours1 ? '#ff9aa0' : C.gold, z: 13 }); }
       else if (e.type === 'hunt') beep(250, 0.18, 2);
       else if (e.type === 'chuteShot') noise(1800, 700, 0.5, 0.12, 2);
       else if (e.type === 'prompt') { askReal = 0; beep(740, 0.1, 2); }
@@ -1707,7 +1749,7 @@ if (d > 6 && knows(j, 'crank') && j.trait !== 'reckless' && g.missiles.some(func
   function countRow() { return '<div class="ecount"><b>Enemy jets</b>' + [2, 4, 6, 8].map(function (n) { return '<button data-count="' + n + '" class="' + (n === enemyCount ? 'on' : '') + '">' + n + '</button>'; }).join('') + '<span id="enote">' + ENOTE[enemyCount] + '</span></div>'; }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-count]'); if (!b) return; enemyCount = +b.dataset.count; try { localStorage.setItem('ll_enemies', enemyCount); } catch (x) { } document.querySelectorAll('[data-count]').forEach(function (k) { k.classList.toggle('on', k === b); }); $('enote').textContent = ENOTE[enemyCount]; });
   /* levels of the pilots and of the enemy, kept between games */
-  var LV = { enemy: 8 }; S.PILOTS.forEach(function (p) { LV[p.id] = p.skill; }); var LV0 = JSON.stringify(LV); try { var sv = JSON.parse(localStorage.getItem('ll_levels') || '{}'); Object.keys(LV).forEach(function (k) { if (sv[k] >= 1 && sv[k] <= 10) LV[k] = sv[k] | 0; }); } catch (e) { }
+  var LV = { enemy: 7 }; S.PILOTS.forEach(function (p) { LV[p.id] = p.skill; }); var LV0 = JSON.stringify(LV); try { var sv = JSON.parse(localStorage.getItem('ll_levels') || '{}'); Object.keys(LV).forEach(function (k) { if (sv[k] >= 1 && sv[k] <= 10) LV[k] = sv[k] | 0; }); } catch (e) { }
   function levelRow(id, name) { return '<div class="lr"><b>' + name + '</b><button data-lv="' + id + '" data-d="-1" aria-label="' + name + ' level down">&minus;</button><span class="v" id="lv_' + id + '">' + LV[id] + '&ensp;' + S.RANK[LV[id]] + '</span><button data-lv="' + id + '" data-d="1" aria-label="' + name + ' level up">+</button></div>'; }
   function levelRows() { return '<div class="levels"><b>Pilot levels, 1 to 10</b>' + levelRow('enemy', 'Enemy jets') + S.PILOTS.map(function (p) { return levelRow(p.id, p.call); }).join('') + '<p class="what" id="lvwhat">Change a level to see what it means. <a href="#" data-lv0="1" style="color:var(--gold)">Back to normal</a></p></div>'; }
   document.addEventListener('click', function (e) {

@@ -1,6 +1,6 @@
 # Last Light 3D
 
-Browser prototype of the AWACS commander game, version 7. Open `index.html` in Chrome or Edge, with a mouse. No install needed.
+Browser prototype of the AWACS commander game, version 8. Open `index.html` in Chrome or Edge, with a mouse. No install needed.
 
 ## Files
 
@@ -26,6 +26,9 @@ python build.py
 node tests/pilot-levels.js index.html 200    # guns only, level against level
 node tests/battles.js index.html 100         # full battles
 node tests/battles-end.js index.html         # does every battle end?
+node tests/formation.js index.html           # when do they break formation, does anybody change places?
+node tests/formation-places.js index.html    # how far is each wingman from his place?
+node tests/gun-runs.js index.html            # enemies who use the gun on the AWACS
 ```
 
 Set the environment variable `MSL=1` to give the pilots in `pilot-levels.js` their missiles.
@@ -62,7 +65,20 @@ C                     cover: the nearest parachute, or click the jet to protect
 IF IT IS SLOW
 Click "Graphics: high" to switch to low. The game also does this by itself.
 
-NEW IN VERSION 7
+NEW IN VERSION 8
+- Every pilot has his own place in the formation and keeps it for good, at
+  every zoom level, in turns, and after a split
+- They fly to the enemy in formation and break when the fight starts: an enemy
+  within 13 km (5 km on weapons hold), a missile, or a dogfight. Five seconds
+  after the fight they form up again
+- The leader turns gently and slows down for whoever is behind
+- Enemies use the gun on the AWACS. When their Fox 3s are gone they come in
+  close. One good pass costs about one of its three hits. A jet that attacks
+  them can pull them away
+- The AWACS has 4 bursts of flares, it was 2
+- The normal enemy level is 7, it was 8. All jets carry 2 Fox 3 and 2 Fox 2
+
+FROM VERSION 7
 - Pilot levels 1 to 10 are real now. Set the level of the enemies and of each
   of your pilots on the start screen. The browser remembers them
 - What a level changes: how hard he turns, how fast and how far ahead he
@@ -84,8 +100,7 @@ NEW IN VERSION 7
 
 FROM VERSION 6
 - Two kinds of missiles. Every jet carries 2 Fox 3 (radar, 15 km) and
-  2 Fox 2 (heat, 5.5 km, very agile). Enemies who go for the AWACS carry 3
-  Fox 3 and 1 Fox 2
+  2 Fox 2 (heat, 5.5 km, very agile). 
 - A Fox 3 needs the AWACS or its own jet to guide it until it is 5.5 km from
   the target. Then it is "pitbull" and finds the way by itself. Pilots crank
   (turn away) while they guide it. The enemy escapes by notching: flying
@@ -133,7 +148,7 @@ FROM VERSION 4
 
 FROM VERSION 3
 - Enemy jets: 2, 4, 6 or 8 on the start screen
-- The AWACS has 2 bursts of flares
+- The AWACS has flares
 
 The numbers are near the top of the .html file, in the part called TUNE.
 "src/game-2d.html" has the same new rules without the 3D.

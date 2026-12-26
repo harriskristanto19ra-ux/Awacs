@@ -169,11 +169,15 @@ function fan(id, color, fill, line, parts) { // parts: [radius, from, to]
 }
 
 const spr = new Map();
+/* Seen from far away, jets in formation would be one blob. Then the whole formation is drawn bigger: the same shape, the same places, only more space.
+   Close up everybody is drawn exactly where he is. Nobody ever changes places because of the zoom. */
 function spread(g, S, L, dt, cam) {
-  const fl = g.jets.filter(j => j.state === 'fly' && (j.side === 'F' || S.visible(g, j))), lead = new Set(); fl.forEach(j => { if (j.form && g.t - j.formT < 1) { lead.add(j.form); lead.add(j.id); } });
-  const P = fl.map(j => ({ j, x: j.x, y: j.y })), px = 38 + 54 * clamp((cam.s / cam.fit - 1.3) / 0.8, 0, 1), wide = px / cam.s, on = !cam.cine;
-  if (on) for (let it = 0; it < 8; it++) for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++) { const A = P[i], B = P[k]; if (A.j.side !== B.j.side || !lead.has(A.j.id) || !lead.has(B.j.id)) continue; let dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy); if (d >= wide) continue; if (d < 1e-4) { dx = -Math.sin(A.j.h) * 1e-3; dy = Math.cos(A.j.h) * 1e-3; d = 1e-3; } const m = (wide - d) / d * 0.5; A.x -= dx * m; A.y -= dy * m; B.x += dx * m; B.y += dy * m; }
-  P.forEach(p => { let o = spr.get(p.j.id); if (!o || o.g !== g) spr.set(p.j.id, o = { g, x: 0, y: 0 }); const k = Math.min(1, dt * 5); o.x += (p.x - p.j.x - o.x) * k; o.y += (p.y - p.j.y - o.y) * k; });
+  const px = 40 + 46 * clamp((cam.s / cam.fit - 1.3) / 0.8, 0, 1);
+  g.jets.forEach(j => {
+    let o = spr.get(j.id); if (!o || o.g !== g) spr.set(j.id, o = { g, x: 0, y: 0 }); let tx = 0, ty = 0;
+    if (j.state === 'fly' && j.form && g.t - j.formT < 0.6 && !cam.cine) { const l = S.find(g, j.form); if (l && l.state === 'fly') { const k = Math.max(0, px / cam.s / (j.formGap * 1.2) - 1), f = S.formOffset(j, l); tx = f[0] * k; ty = f[1] * k; } }
+    const q = Math.min(1, dt * (tx || ty ? 6 : 1.6)); o.x += (tx - o.x) * q; o.y += (ty - o.y) * q; if (cam.cine) o.x = o.y = 0;
+  });
 }
 
 /* ---------- one picture ---------- */
